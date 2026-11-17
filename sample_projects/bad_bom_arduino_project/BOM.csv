@@ -1,0 +1,4 @@
+Item,Part Number,Designator,Quantity,Description
+1,L298N,U1,1,Dual H-Bridge Motor Controller
+2,BMP280,U2,1,Digital Barometric Pressure Sensor
+3,Arduino Uno R3,MCU1,1,Atmega328P Development Board

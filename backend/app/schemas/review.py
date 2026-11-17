@@ -30,6 +30,7 @@ class BuildStatus(str, Enum):
 
 
 class TestStatus(str, Enum):
+    __test__ = False
     PENDING = "PENDING"
     PASSED = "PASSED"
     FAILED = "FAILED"
