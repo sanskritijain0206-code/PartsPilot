@@ -1,0 +1,9 @@
+from fastapi import APIRouter
+from app.api.v1.health import router as health_router
+from app.api.v1.reviews import router as reviews_router
+from app.api.v1.findings import router as findings_router
+
+api_router = APIRouter()
+api_router.include_router(health_router, tags=["Health"])
+api_router.include_router(reviews_router, prefix="/reviews", tags=["Reviews"])
+api_router.include_router(findings_router, prefix="/findings", tags=["Findings"])
