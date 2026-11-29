@@ -38,6 +38,9 @@ async def init_db() -> None:
     Initializes database schema.
     Creates tables if they do not exist.
     """
+    # Import all models to ensure they are registered on Base.metadata
+    import app.db.models  # noqa: F401
+
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

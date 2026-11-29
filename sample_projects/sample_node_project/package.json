@@ -1,0 +1,12 @@
+{
+  "name": "math-toolkit-node",
+  "version": "1.0.0",
+  "description": "Lightweight math calculation toolkit in Node.js",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": ["math", "calculator"],
+  "author": "Loop Lab",
+  "license": "MIT"
+}

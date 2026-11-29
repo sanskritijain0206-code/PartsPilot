@@ -34,6 +34,15 @@ def create_application() -> FastAPI:
     # Mount API routers
     app.include_router(api_router, prefix=settings.API_PREFIX)
 
+    @app.get("/api/health")
+    @app.get("/health")
+    async def legacy_health():
+        return {
+            "status": "healthy",
+            "app_name": settings.APP_NAME,
+            "version": "0.1.0",
+        }
+
     @app.get("/")
     async def root():
         return {

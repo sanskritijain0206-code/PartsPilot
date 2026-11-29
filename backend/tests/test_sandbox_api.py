@@ -26,6 +26,9 @@ async def test_api_detect_nonexistent_path(client: AsyncClient):
 
 @pytest.mark.asyncio
 async def test_api_execute_and_get_logs(client: AsyncClient):
+    from app.services.sandbox_service import SandboxService
+    if not SandboxService().runner.is_available:
+        pytest.skip("Docker daemon is not available; skipping live sandbox execution test.")
     sample_path = str(SAMPLE_PROJECTS_DIR / "good_python_project")
 
     # 1. Create Review

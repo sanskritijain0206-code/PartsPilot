@@ -42,6 +42,17 @@ class Settings(BaseSettings):
     SANDBOX_MAX_CPUS: float = 2.0
     SANDBOX_WORKSPACE_DIR: str = "./sandbox_runs"
 
+    # Runner Image Configurations
+    RUNNER_IMAGE_EMBEDDED: str = "partspilot-runner-embedded:latest"
+    RUNNER_IMAGE_PYTHON: str = "partspilot-runner-python:latest"
+    RUNNER_IMAGE_NODE: str = "partspilot-runner-node:latest"
+
+    # Agent Analysis Security & Resource Limits
+    AGENT_MAX_FILES: int = 500
+    AGENT_MAX_FILE_SIZE_BYTES: int = 262144  # 256 KB per file
+    AGENT_MAX_README_CHARS: int = 50000
+    AGENT_MAX_CLAIMS: int = 50
+
     @property
     def cors_origin_list(self) -> List[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]

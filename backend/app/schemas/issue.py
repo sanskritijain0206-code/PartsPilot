@@ -13,6 +13,12 @@ class GitHubIssueDraftCreate(GitHubIssueDraftBase):
     pass
 
 
+class GitHubIssueDraftUpdate(BaseModel):
+    title: Optional[str] = None
+    body: Optional[str] = None
+    labels: Optional[List[str]] = None
+
+
 class GitHubIssueDraftResponse(GitHubIssueDraftBase):
     id: str
     review_id: str
