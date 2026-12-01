@@ -1,21 +1,56 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import { BookOpenCheck, Cpu, FlaskConical, ShieldCheck, Wrench } from "lucide-react";
+import Backdrop from "../components/Backdrop";
 import { Logo } from "../components/Layout";
-import { Alert, Button } from "../components/ui";
+import { Alert, Button, NeonIcon } from "../components/ui";
+
+const HERO_FEATURES = [
+  { icon: Wrench, neon: "orange", label: "Builds it" },
+  { icon: FlaskConical, neon: "green", label: "Runs tests" },
+  { icon: BookOpenCheck, neon: "yellow", label: "Checks README" },
+  { icon: Cpu, neon: "purple", label: "Audits BOM" },
+  { icon: ShieldCheck, neon: "blue", label: "You approve" },
+] as const;
 
 function AuthShell({ title, subtitle, children, footer }: { title: string; subtitle: string; children: ReactNode; footer: ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      <div className="mb-8">
-        <Logo />
+    <div className="relative min-h-screen">
+      <Backdrop intensity="hero" />
+      <div className="mx-auto grid min-h-screen max-w-6xl items-center gap-12 px-6 py-10 lg:grid-cols-[1.15fr_1fr]">
+        <section className="hidden lg:block">
+          <Logo />
+          <h1 className="mt-10 text-5xl font-semibold leading-[1.1] xl:text-6xl">
+            <span className="gradient-text">Review every project</span>
+            <br />
+            <span className="text-text">like a pro.</span>
+          </h1>
+          <p className="mt-5 max-w-md text-lg text-muted">
+            An AI agent that builds the code, runs the tests, checks the README and the parts list, and drafts the review.
+            You stay in control of what gets posted.
+          </p>
+          <ul className="mt-10 flex flex-wrap gap-6">
+            {HERO_FEATURES.map((f) => (
+              <li key={f.label} className="flex flex-col items-center gap-2 text-xs font-medium text-muted">
+                <NeonIcon icon={f.icon} neon={f.neon} size={56} className="is-hoverable" />
+                {f.label}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="flex flex-col items-center">
+          <div className="mb-8 lg:hidden">
+            <Logo />
+          </div>
+          <div className="card w-full max-w-sm p-7 shadow-[0_0_70px_-25px_var(--primary)]">
+            <h2 className="text-2xl font-semibold">{title}</h2>
+            <p className="mb-6 mt-1 text-sm text-muted">{subtitle}</p>
+            {children}
+          </div>
+          <p className="mt-5 text-sm text-muted">{footer}</p>
+        </section>
       </div>
-      <div className="card w-full max-w-sm p-6 shadow-sm">
-        <h1 className="text-lg font-semibold">{title}</h1>
-        <p className="mb-5 mt-1 text-sm text-muted">{subtitle}</p>
-        {children}
-      </div>
-      <p className="mt-5 text-sm text-muted">{footer}</p>
     </div>
   );
 }
@@ -53,7 +88,7 @@ export function LoginPage() {
       footer={
         <>
           New to PartsPilot?{" "}
-          <Link to="/signup" className="font-medium text-primary hover:underline">
+          <Link to="/signup" className="font-medium text-[color:var(--neon-cyan)] hover:underline">
             Create an account
           </Link>
         </>
@@ -114,7 +149,7 @@ export function SignupPage() {
       footer={
         <>
           Already have an account?{" "}
-          <Link to="/login" className="font-medium text-primary hover:underline">
+          <Link to="/login" className="font-medium text-[color:var(--neon-cyan)] hover:underline">
             Sign in
           </Link>
         </>

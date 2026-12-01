@@ -1,13 +1,15 @@
 @import "tailwindcss";
+@import "@fontsource-variable/outfit";
 @import "./theme.css";
 
 /* Expose the theme variables to Tailwind as utility colours (bg-surface, text-muted, border-border, ...) */
 @theme inline {
   --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
   --font-mono: var(--font-mono);
-  --radius-ui: var(--radius);
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-surface-solid: var(--surface-solid);
   --color-surface-muted: var(--surface-muted);
   --color-border: var(--border);
   --color-text: var(--text);
@@ -33,36 +35,58 @@
     min-height: 100%;
   }
   body {
-    background: var(--bg);
+    background: radial-gradient(1200px 700px at 15% -10%, #16336e 0%, transparent 60%), var(--bg);
+    background-color: var(--bg);
     color: var(--text);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
   :focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--neon-cyan);
     outline-offset: 2px;
+  }
+  ::selection {
+    background: rgba(95, 212, 255, 0.35);
+  }
+  select option {
+    background: var(--surface-solid);
+    color: var(--text);
   }
 }
 
 @layer components {
+  /* Glass cards */
   .card {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 40px -20px rgba(0, 0, 0, 0.6);
   }
   .input {
     width: 100%;
-    background: var(--surface);
+    background: rgba(6, 13, 34, 0.55);
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) - 2px);
-    padding: 0.55rem 0.75rem;
-    font-size: 0.9rem;
+    border-radius: 0.75rem;
+    padding: 0.6rem 0.85rem;
+    font-size: 0.92rem;
     color: var(--text);
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .input::placeholder {
+    color: color-mix(in srgb, var(--text-muted) 70%, transparent);
   }
   .input:focus {
     outline: none;
     border-color: var(--primary);
-    box-shadow: 0 0 0 3px var(--primary-soft);
+    box-shadow: 0 0 0 3px var(--primary-soft), 0 0 18px -4px var(--primary);
   }
   .input:disabled {
     opacity: 0.6;
@@ -71,20 +95,78 @@
     display: block;
     font-size: 0.82rem;
     font-weight: 600;
-    margin-bottom: 0.35rem;
+    margin-bottom: 0.4rem;
+    color: var(--text);
   }
   .code-block {
     font-family: var(--font-mono);
     font-size: 0.78rem;
-    line-height: 1.5;
-    background: var(--surface-muted);
+    line-height: 1.55;
+    background: rgba(3, 8, 22, 0.7);
     border: 1px solid var(--border);
-    border-radius: calc(var(--radius) - 2px);
-    padding: 0.75rem;
+    border-radius: 0.75rem;
+    padding: 0.8rem;
     white-space: pre-wrap;
     word-break: break-word;
     overflow-x: auto;
+    color: #cfe0ff;
   }
+  .gradient-text {
+    background: var(--gradient-text);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .btn-gradient {
+    background: var(--gradient-primary);
+    box-shadow: 0 8px 24px -8px rgba(79, 141, 255, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  }
+  .btn-gradient:hover:not(:disabled) {
+    filter: brightness(1.1);
+    box-shadow: 0 10px 30px -6px rgba(95, 212, 255, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  }
+
+  /* Neon ring icon (picture 2 style): set --ring to any colour */
+  .neon-ring {
+    --ring: var(--neon-blue);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    border: 2.5px solid var(--ring);
+    color: var(--ring);
+    background: radial-gradient(circle, color-mix(in srgb, var(--ring) 22%, transparent) 0%, rgba(4, 8, 20, 0.85) 70%);
+    box-shadow: 0 0 var(--glow-strength) color-mix(in srgb, var(--ring) 75%, transparent),
+      inset 0 0 10px color-mix(in srgb, var(--ring) 45%, transparent);
+    filter: drop-shadow(0 0 2px var(--ring));
+    transition: transform 0.2s, box-shadow 0.2s, opacity 0.2s;
+  }
+  .neon-ring svg {
+    filter: drop-shadow(0 0 4px var(--ring));
+  }
+  .neon-ring.is-dim {
+    opacity: 0.35;
+    filter: grayscale(0.6);
+    box-shadow: none;
+  }
+  .neon-ring.is-active {
+    animation: neon-pulse 1.4s ease-in-out infinite;
+  }
+  .neon-hover:hover .neon-ring,
+  .neon-ring.is-hoverable:hover {
+    transform: scale(1.08);
+    box-shadow: 0 0 24px var(--ring), inset 0 0 14px color-mix(in srgb, var(--ring) 55%, transparent);
+  }
+  .neon-card {
+    --ring: var(--neon-blue);
+    transition: border-color 0.2s, box-shadow 0.2s, transform 0.2s;
+  }
+  .neon-card:hover:not(:disabled) {
+    border-color: color-mix(in srgb, var(--ring) 70%, transparent);
+    box-shadow: 0 0 26px -8px var(--ring);
+    transform: translateY(-2px);
+  }
+
   .prose-lite p {
     margin: 0.4rem 0;
   }
@@ -96,11 +178,53 @@
   .prose-lite code {
     font-family: var(--font-mono);
     font-size: 0.85em;
-    background: var(--surface-muted);
-    padding: 0.05rem 0.3rem;
-    border-radius: 4px;
+    background: rgba(95, 212, 255, 0.1);
+    color: #bfe9ff;
+    padding: 0.05rem 0.35rem;
+    border-radius: 5px;
   }
   .prose-lite strong {
     font-weight: 600;
+  }
+}
+
+@keyframes neon-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 10px color-mix(in srgb, var(--ring) 60%, transparent), inset 0 0 8px color-mix(in srgb, var(--ring) 40%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 28px var(--ring), inset 0 0 16px color-mix(in srgb, var(--ring) 65%, transparent);
+  }
+}
+
+@keyframes float-dot {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateY(-14px);
+    opacity: 1;
+  }
+}
+
+@keyframes wave-drift {
+  0%,
+  100% {
+    transform: translateX(0) translateY(0);
+  }
+  50% {
+    transform: translateX(-18px) translateY(10px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

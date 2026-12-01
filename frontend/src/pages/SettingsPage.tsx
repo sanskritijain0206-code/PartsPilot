@@ -1,15 +1,18 @@
-import { CircleCheck, CircleX } from "lucide-react";
+import { CircleCheck, CircleX, KeyRound, ServerCog, UserRound } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth/AuthContext";
-import { Alert, Button, PageHeader } from "../components/ui";
+import { Alert, Button, NeonIcon, PageHeader } from "../components/ui";
+import type { LucideIcon } from "lucide-react";
+import type { Neon } from "../lib/features";
 import { api } from "../lib/api";
 import type { Health } from "../lib/types";
 
-function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+function Section({ title, description, children, icon, neon }: { title: string; description: string; children: ReactNode; icon: LucideIcon; neon: Neon }) {
   return (
     <section className="card grid gap-4 p-6 md:grid-cols-[240px_1fr]">
       <div>
-        <h2 className="font-semibold">{title}</h2>
+        <NeonIcon icon={icon} neon={neon} size={42} className="mb-3" />
+        <h2 className="text-lg font-semibold">{title}</h2>
         <p className="mt-1 text-sm text-muted">{description}</p>
       </div>
       <div>{children}</div>
@@ -20,7 +23,7 @@ function Section({ title, description, children }: { title: string; description:
 function StatusRow({ ok, label, detail }: { ok: boolean; label: string; detail: ReactNode }) {
   return (
     <li className="flex items-start gap-2.5 py-2">
-      {ok ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden /> : <CircleX className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden />}
+      <NeonIcon icon={ok ? CircleCheck : CircleX} neon={ok ? "green" : "red"} size={26} />
       <div>
         <div className="text-sm font-medium">{label}</div>
         <div className="text-xs text-muted">{detail}</div>
@@ -89,7 +92,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Settings" subtitle={user?.email} />
       <div className="space-y-6">
-        <Section title="Profile & rubric" description="Your rubric is applied to every new review and included in the justification note.">
+        <Section icon={UserRound} neon="blue" title="Profile & rubric" description="Your rubric is applied to every new review and included in the justification note.">
           <form onSubmit={saveProfile} className="space-y-4">
             {profileMsg && <Alert tone={profileMsg.ok ? "success" : "danger"}>{profileMsg.text}</Alert>}
             <div>
@@ -107,7 +110,7 @@ export default function SettingsPage() {
           </form>
         </Section>
 
-        <Section title="Password" description="Use at least 8 characters.">
+        <Section icon={KeyRound} neon="yellow" title="Password" description="Use at least 8 characters.">
           <form onSubmit={changePassword} className="space-y-4">
             {pwMsg && <Alert tone={pwMsg.ok ? "success" : "danger"}>{pwMsg.text}</Alert>}
             <div>
@@ -130,7 +133,7 @@ export default function SettingsPage() {
           </form>
         </Section>
 
-        <Section title="System status" description="What the server can do right now. Secrets are configured in the backend's .env file, never in the browser.">
+        <Section icon={ServerCog} neon="cyan" title="System status" description="What the server can do right now. Secrets are configured in the backend's .env file, never in the browser.">
           {healthError && <Alert>{healthError}</Alert>}
           {health && (
             <ul className="divide-y divide-border">

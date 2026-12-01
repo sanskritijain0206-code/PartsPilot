@@ -1,10 +1,28 @@
-import { Boxes, FolderGit2, Play } from "lucide-react";
+import {
+  BookOpenCheck, Boxes, Clock, Cpu, FileWarning, FlaskConical, FolderGit2, Globe, Hammer, PackageX, Play, Sparkles, type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
-import { Alert, Button, PageHeader } from "../components/ui";
+import { Alert, Button, NeonIcon, PageHeader } from "../components/ui";
+import { neonVar, type Neon } from "../lib/features";
 import { api } from "../lib/api";
 import type { SampleProject } from "../lib/types";
+
+const SAMPLE_STYLE: Record<string, [LucideIcon, Neon]> = {
+  good_python_project: [Sparkles, "green"],
+  failing_build_project: [Hammer, "orange"],
+  failing_test_project: [FlaskConical, "red"],
+  readme_claims_project: [BookOpenCheck, "yellow"],
+  bad_bom_arduino_project: [Cpu, "purple"],
+  arduino_sketch_no_bom: [Cpu, "purple"],
+  unreadable_bom_project: [FileWarning, "purple"],
+  undeclared_dependency_project: [PackageX, "orange"],
+  no_tests_project: [FlaskConical, "yellow"],
+  hanging_test_project: [Clock, "red"],
+  non_english_readme_project: [Globe, "cyan"],
+  node_project: [Sparkles, "blue"],
+};
 
 const GITHUB_RE = /^https?:\/\/(www\.)?github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+?(\.git)?\/?$/;
 
@@ -70,7 +88,7 @@ export default function NewReviewPage() {
             <p className="mt-1 text-xs text-muted">Public repositories only. Nothing is posted to GitHub until you approve it.</p>
           </div>
 
-          <button type="button" className="text-sm font-medium text-primary hover:underline"
+          <button type="button" className="text-sm font-medium text-[color:var(--neon-cyan)] hover:underline"
                   onClick={() => setShowAdvanced((v) => !v)} aria-expanded={showAdvanced}>
             {showAdvanced ? "Hide options" : "More options (branch, rubric)"}
           </button>
@@ -96,21 +114,26 @@ export default function NewReviewPage() {
           </Button>
         </form>
 
-        <aside className="card p-5">
-          <div className="mb-1 flex items-center gap-2 font-semibold">
-            <Boxes className="h-4 w-4 text-muted" aria-hidden /> Try a sample
+        <aside className="card max-h-[calc(100vh-180px)] overflow-y-auto p-5">
+          <div className="mb-1 flex items-center gap-2 text-lg font-semibold">
+            <Boxes className="h-5 w-5 text-[color:var(--neon-cyan)]" aria-hidden /> Try a sample
           </div>
           <p className="mb-4 text-sm text-muted">Bundled projects with known problems. These work without internet access, so they're good for demos.</p>
           <ul className="space-y-2">
             {samples.map((s) => (
               <li key={s.name}>
                 <button
-                  className="w-full rounded-[var(--radius)] border border-border p-3 text-left transition-colors hover:border-primary hover:bg-primary-soft disabled:opacity-50"
+                  className="neon-card flex w-full items-center gap-3 rounded-xl border border-border bg-white/[0.03] p-3 text-left disabled:opacity-50"
+                  style={{ ["--ring" as string]: neonVar((SAMPLE_STYLE[s.name] ?? [Boxes, "blue"])[1]) }}
                   disabled={!!busy}
                   onClick={() => start(s.url)}
                 >
-                  <div className="font-mono text-xs font-semibold">{s.name}</div>
-                  <div className="mt-0.5 text-xs text-muted">{busy === s.url ? "Starting…" : s.description}</div>
+                  <NeonIcon icon={(SAMPLE_STYLE[s.name] ?? [Boxes, "blue"])[0]} neon={(SAMPLE_STYLE[s.name] ?? [Boxes, "blue"])[1]}
+                            size={38} state={busy === s.url ? "active" : "on"} />
+                  <div className="min-w-0">
+                    <div className="truncate font-mono text-xs font-semibold">{s.name}</div>
+                    <div className="mt-0.5 text-xs text-muted">{busy === s.url ? "Starting…" : s.description}</div>
+                  </div>
                 </button>
               </li>
             ))}

@@ -1,9 +1,10 @@
-import { FolderGit2, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Activity, BellRing, FolderGit2, Plus, RefreshCw, Rocket, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { StatusBadge, VerdictBadge } from "../components/badges";
-import { Alert, Button, ConfirmDialog, EmptyState, PageHeader, Spinner } from "../components/ui";
+import { Alert, Button, ConfirmDialog, EmptyState, NeonIcon, PageHeader, Spinner } from "../components/ui";
+import type { Neon } from "../lib/features";
 import { api } from "../lib/api";
 import { repoName, timeAgo } from "../lib/format";
 import { ACTIVE_STATUSES, type ReviewSummary } from "../lib/types";
@@ -97,15 +98,20 @@ export default function DashboardPage() {
       />
 
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[
-          ["Total reviews", stats.total],
-          ["Running now", stats.active],
-          ["Waiting for you", stats.needsReview],
-          ["Published", stats.published],
-        ].map(([label, value]) => (
-          <div key={label} className="card px-4 py-3">
-            <div className="text-xs font-medium text-muted">{label}</div>
-            <div className="mt-1 text-2xl font-semibold">{value}</div>
+        {(
+          [
+            ["Total reviews", stats.total, FolderGit2, "blue"],
+            ["Running now", stats.active, Activity, "cyan"],
+            ["Waiting for you", stats.needsReview, BellRing, "yellow"],
+            ["Published", stats.published, Rocket, "green"],
+          ] as const
+        ).map(([label, value, icon, neon]) => (
+          <div key={label} className="card neon-hover flex items-center gap-4 px-4 py-4">
+            <NeonIcon icon={icon} neon={neon as Neon} size={46} state={neon === "cyan" && value > 0 ? "active" : "on"} />
+            <div>
+              <div className="text-xs font-medium text-muted">{label}</div>
+              <div className="mt-0.5 text-3xl font-semibold leading-none">{value}</div>
+            </div>
           </div>
         ))}
       </div>
@@ -119,7 +125,7 @@ export default function DashboardPage() {
       {reviews === null && !error ? (
         <Spinner label="Loading reviews…" />
       ) : reviews && reviews.length === 0 ? (
-        <EmptyState icon={<FolderGit2 className="h-8 w-8" />} title="No reviews yet">
+        <EmptyState icon={<NeonIcon icon={Rocket} neon="cyan" size={72} state="active" />} title="No reviews yet">
           Paste a GitHub repository link, or try one of the bundled sample projects.
           <div className="mt-4">
             <Button variant="primary" onClick={() => navigate("/reviews/new")}>
@@ -141,8 +147,10 @@ export default function DashboardPage() {
               <button
                 key={key}
                 onClick={() => setFilter(key)}
-                className={`rounded-full px-3 py-1 text-xs font-medium ${
-                  filter === key ? "bg-primary-soft text-primary" : "text-muted hover:bg-surface-muted"
+                className={`rounded-full border px-3.5 py-1 text-xs font-medium transition-all ${
+                  filter === key
+                    ? "border-[color:var(--neon-blue)] bg-primary-soft text-text shadow-[0_0_14px_-4px_var(--neon-blue)]"
+                    : "border-transparent text-muted hover:bg-white/5"
                 }`}
               >
                 {label}
@@ -161,7 +169,7 @@ export default function DashboardPage() {
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted">
+              <thead className="bg-white/[0.03] text-left text-xs uppercase tracking-wider text-muted">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">Repository</th>
                   <th className="px-4 py-2.5 font-medium">Status</th>
@@ -173,9 +181,9 @@ export default function DashboardPage() {
               </thead>
               <tbody>
                 {visible.map((r) => (
-                  <tr key={r.id} className="border-t border-border hover:bg-surface-muted/60">
+                  <tr key={r.id} className="border-t border-border transition-colors hover:bg-primary-soft/60">
                     <td className="max-w-xs px-4 py-3">
-                      <Link to={`/reviews/${r.id}`} className="font-medium text-text hover:text-primary hover:underline">
+                      <Link to={`/reviews/${r.id}`} className="font-medium text-text hover:text-[color:var(--neon-cyan)]">
                         {repoName(r.repo_url)}
                       </Link>
                       {r.project_type && <div className="text-xs text-muted">{r.project_type}</div>}

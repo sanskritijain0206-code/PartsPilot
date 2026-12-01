@@ -1,4 +1,5 @@
 import { LayoutDashboard, LogOut, Plus, Settings } from "lucide-react";
+import Backdrop from "./Backdrop";
 import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
@@ -6,16 +7,18 @@ import { Button, ConfirmDialog } from "./ui";
 
 export function Logo() {
   return (
-    <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight">
-      <img src="/favicon.svg" alt="" className="h-7 w-7" />
-      PartsPilot
+    <Link to="/" className="group flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+      <img src="/favicon.svg" alt="" className="h-8 w-8 rounded-full shadow-[0_0_16px_-2px_var(--neon-cyan)] transition-shadow group-hover:shadow-[0_0_22px_var(--neon-cyan)]" />
+      <span className="gradient-text">PartsPilot</span>
     </Link>
   );
 }
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
-  `inline-flex items-center gap-1.5 rounded-[var(--radius)] px-3 py-1.5 text-sm font-medium transition-colors ${
-    isActive ? "bg-primary-soft text-primary" : "text-muted hover:bg-surface-muted hover:text-text"
+  `inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-all ${
+    isActive
+      ? "bg-primary-soft text-text shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--neon-blue)_45%,transparent),0_0_16px_-6px_var(--neon-blue)]"
+      : "text-muted hover:bg-white/5 hover:text-text"
   }`;
 
 export default function Layout() {
@@ -34,7 +37,8 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-border bg-surface/90 backdrop-blur">
+      <Backdrop />
+      <header className="sticky top-0 z-40 border-b border-border bg-[#081129]/75 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
           <Logo />
           <nav className="flex items-center gap-1" aria-label="Main">

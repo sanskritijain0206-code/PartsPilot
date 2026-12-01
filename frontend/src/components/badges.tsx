@@ -1,8 +1,8 @@
-import { CheckCircle2, FlaskConical, Lightbulb, Loader2, ShieldCheck } from "lucide-react";
+import { FlaskConical, Lightbulb, Loader2, ShieldCheck, Wrench } from "lucide-react";
 import { humanize } from "../lib/format";
 import type { Classification, ReviewStatus, ReviewerStatus, Severity, Verdict } from "../lib/types";
 import { ACTIVE_STATUSES } from "../lib/types";
-import { Badge } from "./ui";
+import { Badge, NeonIcon } from "./ui";
 
 export function StatusBadge({ status, step }: { status: ReviewStatus; step?: string | null }) {
   if (ACTIVE_STATUSES.includes(status)) {
@@ -70,10 +70,11 @@ export function CheckStatus({ label, value }: { label: string; value: string | n
   const good = value === "SUCCESS" || value === "PASSED";
   const bad = value === "FAILED";
   const tone = good ? "text-success" : bad ? "text-danger" : value === "PENDING" || !value ? "text-muted" : "text-warning";
-  const Icon = label === "Tests" ? FlaskConical : CheckCircle2;
+  const Icon = label === "Tests" ? FlaskConical : Wrench;
+  const neon = good ? "green" : bad ? "red" : value === "PENDING" || !value ? "blue" : "yellow";
   return (
-    <div className="flex items-center gap-2">
-      <Icon className={`h-4 w-4 ${tone}`} aria-hidden />
+    <div className="flex items-center gap-2.5">
+      <NeonIcon icon={Icon} neon={neon} size={28} state={value === "PENDING" || !value ? "dim" : "on"} />
       <span className="text-sm text-muted">{label}</span>
       <span className={`text-sm font-medium ${tone}`}>{humanize(value)}</span>
     </div>

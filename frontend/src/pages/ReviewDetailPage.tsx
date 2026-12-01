@@ -19,22 +19,11 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { CheckStatus, StatusBadge, VerdictBadge } from "../components/badges";
 import FindingCard from "../components/FindingCard";
 import Markdown from "../components/Markdown";
-import { Alert, Badge, Button, ConfirmDialog, EmptyState, Modal, PageHeader, Spinner } from "../components/ui";
+import { Alert, Badge, Button, ConfirmDialog, EmptyState, Modal, NeonIcon, PageHeader, Spinner } from "../components/ui";
+import { neonVar, PIPELINE_ORDER, STEPS } from "../lib/features";
 import { api, ApiError } from "../lib/api";
 import { dateTime, downloadText, duration, humanize, repoName } from "../lib/format";
 import { ACTIVE_STATUSES, type AgentEvent, type Finding, type PublishResult, type ReviewDetail, type Verdict } from "../lib/types";
-
-const PIPELINE = [
-  ["CLONE", "Clone"],
-  ["INVENTORY", "Inventory"],
-  ["PLAN", "Plan"],
-  ["CLAIMS", "README claims"],
-  ["BUILD", "Build"],
-  ["TEST", "Tests"],
-  ["VERIFY", "Verify claims"],
-  ["BOM", "BOM vs code"],
-  ["DRAFT", "Draft"],
-] as const;
 
 type Tab = "findings" | "timeline" | "logs" | "bom" | "issues" | "note";
 
@@ -43,21 +32,26 @@ function Pipeline({ review }: { review: ReviewDetail }) {
   const running = ACTIVE_STATUSES.includes(review.status);
   const errors = new Set(review.events.filter((e) => e.level === "ERROR").map((e) => e.step));
   return (
-    <ol className="flex flex-wrap gap-1.5" aria-label="Agent progress">
-      {PIPELINE.map(([step, label]) => {
+    <ol className="flex flex-wrap items-start gap-x-1 gap-y-4" aria-label="Agent progress">
+      {PIPELINE_ORDER.map((step, i) => {
+        const { label, icon, neon } = STEPS[step];
         const current = running && review.current_step === step;
         const done = seen.has(step) && !current;
         const failed = errors.has(step);
-        const cls = current
-          ? "bg-info-soft text-info ring-1 ring-info"
-          : failed
-            ? "bg-danger-soft text-danger"
-            : done
-              ? "bg-success-soft text-success"
-              : "bg-surface-muted text-muted";
+        const state = current ? "active" : done || failed ? "on" : "dim";
         return (
-          <li key={step} className={`rounded-full px-2.5 py-1 text-xs font-medium ${cls}`} aria-current={current ? "step" : undefined}>
-            {label}
+          <li key={step} className="flex items-start" aria-current={current ? "step" : undefined}>
+            <div className="flex w-[74px] flex-col items-center gap-1.5 text-center">
+              <NeonIcon icon={failed ? CircleX : icon} neon={failed ? "red" : neon} size={44} state={state} />
+              <span className={`text-[11px] font-medium leading-tight ${state === "dim" ? "text-muted/60" : "text-text"}`}>{label}</span>
+            </div>
+            {i < PIPELINE_ORDER.length - 1 && (
+              <span
+                aria-hidden
+                className="mt-[21px] hidden h-[2px] w-4 rounded-full sm:block"
+                style={{ background: done ? neonVar(neon) : "var(--border)", boxShadow: done ? `0 0 8px ${neonVar(neon)}` : "none" }}
+              />
+            )}
           </li>
         );
       })}
@@ -66,18 +60,25 @@ function Pipeline({ review }: { review: ReviewDetail }) {
 }
 
 function EventRow({ event }: { event: AgentEvent }) {
-  const icon = {
-    INFO: <Info className="h-4 w-4 text-muted" aria-hidden />,
-    SUCCESS: <CircleCheck className="h-4 w-4 text-success" aria-hidden />,
-    WARNING: <AlertTriangle className="h-4 w-4 text-warning" aria-hidden />,
-    ERROR: <CircleX className="h-4 w-4 text-danger" aria-hidden />,
+  const style = STEPS[event.step];
+  const levelColor = {
+    INFO: "text-muted",
+    SUCCESS: "text-success",
+    WARNING: "text-warning",
+    ERROR: "text-danger",
   }[event.level];
+  const LevelIcon = { INFO: Info, SUCCESS: CircleCheck, WARNING: AlertTriangle, ERROR: CircleX }[event.level];
   return (
-    <li className="flex gap-3 py-2">
-      <span className="mt-0.5 shrink-0">{icon}</span>
+    <li className="flex gap-3 py-2.5">
+      {style ? (
+        <NeonIcon icon={event.level === "ERROR" ? CircleX : style.icon} neon={event.level === "ERROR" ? "red" : style.neon} size={30} />
+      ) : (
+        <NeonIcon icon={LevelIcon} neon={event.level === "ERROR" ? "red" : "cyan"} size={30} />
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[11px] font-semibold uppercase text-muted">{event.step}</span>
+          <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">{event.step}</span>
+          <LevelIcon className={`h-3.5 w-3.5 ${levelColor}`} aria-hidden />
           <span className="text-[11px] text-muted">{new Date(event.created_at).toLocaleTimeString()}</span>
         </div>
         <p className="break-words text-sm">{event.message}</p>
@@ -198,7 +199,7 @@ export default function ReviewDetailPage() {
 
   return (
     <>
-      <Link to="/" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-text">
+      <Link to="/" className="mb-4 inline-flex items-center gap-1 text-sm text-muted hover:text-[color:var(--neon-cyan)]">
         <ArrowLeft className="h-4 w-4" aria-hidden /> All reviews
       </Link>
       <PageHeader
@@ -206,7 +207,7 @@ export default function ReviewDetailPage() {
           <span className="flex flex-wrap items-center gap-2">
             {repoName(review.repo_url)}
             {isGithub && (
-              <a href={review.repo_url} target="_blank" rel="noreferrer" className="text-muted hover:text-primary" aria-label="Open on GitHub">
+              <a href={review.repo_url} target="_blank" rel="noreferrer" className="text-muted hover:text-[color:var(--neon-cyan)]" aria-label="Open on GitHub">
                 <ExternalLink className="h-4 w-4" />
               </a>
             )}
@@ -346,8 +347,10 @@ export default function ReviewDetailPage() {
                 role="tab"
                 aria-selected={tab === key}
                 onClick={() => setTab(key)}
-                className={`whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium ${
-                  tab === key ? "border-primary text-primary" : "border-transparent text-muted hover:text-text"
+                className={`whitespace-nowrap border-b-2 px-3.5 py-3.5 text-sm font-medium transition-colors ${
+                  tab === key
+                    ? "border-[color:var(--neon-cyan)] text-text [text-shadow:0_0_12px_var(--neon-cyan)]"
+                    : "border-transparent text-muted hover:text-text"
                 }`}
               >
                 {label}
@@ -414,7 +417,7 @@ export default function ReviewDetailPage() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="bg-surface-muted text-left text-xs uppercase tracking-wide text-muted">
+                    <thead className="bg-white/[0.03] text-left text-xs uppercase tracking-wider text-muted">
                       <tr>
                         <th className="px-3 py-2 font-medium">Part</th>
                         <th className="px-3 py-2 font-medium">Used in code</th>
@@ -462,7 +465,7 @@ export default function ReviewDetailPage() {
                   const f = findings.find((x) => x.id === d.finding_id);
                   const willPost = d.kind === "NOTE" || (f && (f.reviewer_status === "APPROVED" || f.reviewer_status === "MODIFIED"));
                   return (
-                    <details key={d.id} className="rounded-[var(--radius)] border border-border">
+                    <details key={d.id} className="rounded-xl border border-border bg-white/[0.02]">
                       <summary className="flex cursor-pointer flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
                         <span className="font-medium">{d.title}</span>
                         {d.kind === "NOTE" && <Badge tone="primary">Review note</Badge>}

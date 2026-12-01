@@ -4,7 +4,18 @@ import { humanize } from "../lib/format";
 import type { Finding, Severity } from "../lib/types";
 import { ClassificationBadge, DecisionBadge, SeverityBadge } from "./badges";
 import Markdown from "./Markdown";
-import { Alert, Badge, Button, Modal } from "./ui";
+import { Alert, Badge, Button, Modal, NeonIcon } from "./ui";
+import { BookOpenCheck, Cpu, FlaskConical, ShieldAlert, Wrench as WrenchIcon } from "lucide-react";
+import { CATEGORY_NEON } from "../lib/features";
+
+const CATEGORY_ICON = {
+  BUILD: WrenchIcon,
+  TEST: FlaskConical,
+  README_CLAIM: BookOpenCheck,
+  BOM_HARDWARE: Cpu,
+  DEPENDENCY: WrenchIcon,
+  SECURITY: ShieldAlert,
+} as const;
 
 const SEVERITIES: Severity[] = ["INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
@@ -56,9 +67,15 @@ export default function FindingCard({
   const dropped = finding.reviewer_status === "REJECTED";
 
   return (
-    <article className={`card p-4 ${dropped ? "opacity-60" : ""}`}>
-      <div className="flex flex-wrap items-start gap-2">
-        <h3 className={`min-w-0 flex-1 font-medium ${dropped ? "line-through" : ""}`}>{finding.title}</h3>
+    <article className={`card p-4 transition-shadow hover:shadow-[0_0_30px_-14px_var(--neon-blue)] ${dropped ? "opacity-55" : ""}`}>
+      <div className="flex flex-wrap items-start gap-3">
+        <NeonIcon
+          icon={CATEGORY_ICON[finding.category as keyof typeof CATEGORY_ICON] ?? ShieldAlert}
+          neon={CATEGORY_NEON[finding.category] ?? "blue"}
+          size={36}
+          state={dropped ? "dim" : "on"}
+        />
+        <h3 className={`min-w-0 flex-1 pt-1.5 font-medium ${dropped ? "line-through" : ""}`}>{finding.title}</h3>
         <DecisionBadge value={finding.reviewer_status} />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -79,7 +96,7 @@ export default function FindingCard({
       </div>
 
       {finding.memory_hint && (
-        <div className="mt-3 flex items-center gap-2 rounded-[var(--radius)] bg-primary-soft px-3 py-2 text-xs text-primary">
+        <div className="mt-3 flex items-center gap-2 rounded-xl border border-[color:color-mix(in_srgb,var(--neon-purple)_40%,transparent)] bg-[color:color-mix(in_srgb,var(--neon-purple)_12%,transparent)] px-3 py-2 text-xs text-[color:var(--neon-purple)]">
           <Brain className="h-3.5 w-3.5 shrink-0" aria-hidden /> {finding.memory_hint}
         </div>
       )}
