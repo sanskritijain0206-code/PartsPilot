@@ -43,6 +43,9 @@ class ExecutionResult(BaseModel):
     timed_out: bool = False
     oom_killed: bool = False
     error_message: Optional[str] = None
+    command: Optional[str] = None
+    setup_command: Optional[str] = None
+    setup_exit_code: Optional[int] = None
 
     @property
     def succeeded(self) -> bool:

@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Optional
 from enum import Enum
+from app.schemas.common import UTCDateTime
 from pydantic import BaseModel, Field, ConfigDict
 
 
@@ -50,8 +51,8 @@ class FindingCreate(FindingBase):
 
 
 class FindingUpdate(BaseModel):
-    title: Optional[str] = None
-    description: Optional[str] = None
+    title: Optional[str] = Field(None, min_length=1, max_length=256)
+    description: Optional[str] = Field(None, min_length=1)
     severity: Optional[FindingSeverity] = None
     reviewer_status: Optional[ReviewerStatus] = None
     reviewer_notes: Optional[str] = None
@@ -62,7 +63,8 @@ class FindingResponse(FindingBase):
     review_id: str
     reviewer_status: ReviewerStatus
     reviewer_notes: Optional[str] = None
-    created_at: datetime
-    updated_at: datetime
+    memory_hint: Optional[str] = None
+    created_at: UTCDateTime
+    updated_at: UTCDateTime
 
     model_config = ConfigDict(from_attributes=True)

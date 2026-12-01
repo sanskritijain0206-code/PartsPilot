@@ -1,4 +1,5 @@
-Item,Part Number,Designator,Quantity,Description
-1,L298N,U1,1,Dual H-Bridge Motor Controller
-2,BMP280,U2,1,Digital Barometric Pressure Sensor
-3,Arduino Uno R3,MCU1,1,Atmega328P Development Board
+Item,Part Number,Designator,Quantity,Description,Notes
+1,L298N,U1,1,Dual H-Bridge Motor Controller,ENA (PWM) on D9
+2,BMP280,U2,1,Digital Barometric Pressure Sensor,I2C (SDA A4 / SCL A5)
+3,Arduino Uno R3,MCU1,1,Atmega328P Development Board,
+4,10k Resistor,R1,2,Pull-up resistor,

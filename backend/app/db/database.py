@@ -14,7 +14,8 @@ engine_args = {
 
 if settings.DATABASE_URL.startswith("sqlite"):
     # SQLite specific connect args
-    engine_args["connect_args"] = {"check_same_thread": False}
+    # timeout: wait (instead of failing) when the background agent and an API request write at the same time
+    engine_args["connect_args"] = {"check_same_thread": False, "timeout": 30}
 else:
     # PostgreSQL / other production DBs
     engine_args["pool_size"] = 10

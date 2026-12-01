@@ -6,8 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app.agents.tools.repo import is_inside, parse_repo_url, samples_dir
+from app.auth.deps import get_current_user
+from app.config import settings
 from app.db.database import get_db
-from app.db.models import Review, ExecutionLog
+from app.db.models import Review, ExecutionLog, User
 from app.schemas.sandbox import (
     ProjectDetectionResponse,
     ExecuteReviewRequest,
@@ -20,30 +23,48 @@ router = APIRouter()
 
 
 class DetectPathRequest(BaseModel):
-    path: str = Field(..., description="Local path to repository directory for technology inspection")
+    path: str = Field(..., description="Server path (inside sample_projects/ or the sandbox workspace) to inspect")
+
+
+def _allowed_path(raw: str) -> Path:
+    """Only bundled samples and the agent's own workspace may be inspected; never arbitrary server paths."""
+    path = Path(raw)
+    if not path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Path '{raw}' does not exist on server.",
+        )
+    roots = [samples_dir(), Path(settings.SANDBOX_WORKSPACE_DIR).resolve()]
+    if not any(is_inside(root, path) for root in roots):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only sample projects and the PartsPilot workspace can be inspected.",
+        )
+    return path.resolve()
 
 
 @router.post("/detect", response_model=ProjectDetectionResponse)
-async def detect_repository_technology(payload: DetectPathRequest):
+async def detect_repository_technology(payload: DetectPathRequest, user: User = Depends(get_current_user)):
     """
     Analyzes a directory to determine programming language, build system,
     test framework, and recommended runner image.
     """
-    service = SandboxService()
-    repo_path = Path(payload.path)
-    if not repo_path.exists():
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Path '{payload.path}' does not exist on server.",
-        )
-    return service.detect_repository(repo_path)
+    repo_path = _allowed_path(payload.path)
+    return SandboxService(runner=_NoDockerRunner()).detect_repository(repo_path)
+
+
+class _NoDockerRunner:
+    """Detection doesn't need Docker; avoid connecting to the daemon."""
+
+    is_available = False
 
 
 @router.post("/reviews/{review_id}/execute", response_model=SandboxExecutionReport)
 async def execute_review_in_sandbox(
     review_id: str,
     payload: Optional[ExecuteReviewRequest] = None,
-    repo_path_override: Optional[str] = Query(None, description="Optional local path override for testing/demo"),
+    repo_path_override: Optional[str] = Query(None, description="Optional sample/workspace path override for testing/demo"),
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -57,26 +78,29 @@ async def execute_review_in_sandbox(
             detail="Docker daemon is not available on host. Container execution cannot proceed.",
         )
 
-    # Determine local repo path (either override or sample project path)
-    target_path = Path(repo_path_override) if repo_path_override else None
-    if target_path is None or not target_path.exists():
-        # Fallback to sample or check if repo_url is a local path
-        query = select(Review).where(Review.id == review_id)
-        result = await db.execute(query)
-        review = result.scalar_one_or_none()
-        if not review:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Review with id '{review_id}' not found.",
-            )
+    review = (
+        await db.execute(select(Review).where(Review.id == review_id, Review.owner_id == user.id))
+    ).scalar_one_or_none()
+    if not review:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Review with id '{review_id}' not found.",
+        )
 
-        if Path(review.repo_url).exists():
-            target_path = Path(review.repo_url)
-        else:
+    # Determine local repo path: explicit override, or the bundled sample referenced by the review
+    if repo_path_override:
+        target_path = _allowed_path(repo_path_override)
+    else:
+        try:
+            ref = parse_repo_url(review.repo_url)
+        except ValueError:
+            ref = None
+        if ref is None or ref.local_path is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Repository source code is not cloned locally. Pass 'repo_path_override' or ensure repo directory exists.",
+                detail="Repository source code is not available locally. Use the review agent (POST /reviews) instead.",
             )
+        target_path = ref.local_path
 
     try:
         report = await service.execute_review(
@@ -98,6 +122,7 @@ async def execute_review_in_sandbox(
 @router.get("/reviews/{review_id}/logs", response_model=List[ExecutionLogResponse])
 async def get_review_execution_logs(
     review_id: str,
+    user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -106,7 +131,8 @@ async def get_review_execution_logs(
     """
     query = (
         select(ExecutionLog)
-        .where(ExecutionLog.review_id == review_id)
+        .join(Review, Review.id == ExecutionLog.review_id)
+        .where(ExecutionLog.review_id == review_id, Review.owner_id == user.id)
         .order_by(ExecutionLog.created_at.asc())
     )
     result = await db.execute(query)

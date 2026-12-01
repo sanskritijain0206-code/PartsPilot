@@ -6,8 +6,9 @@ from app.db.models import Review, Finding
 
 @pytest.mark.asyncio
 async def test_update_finding(client: AsyncClient, db_session: AsyncSession):
-    # Setup review and finding directly in DB
-    review = Review(repo_url="https://github.com/looplab/findings-test")
+    # Setup review and finding directly in DB, owned by the signed-in reviewer
+    me = (await client.get("/api/v1/auth/me")).json()
+    review = Review(repo_url="https://github.com/looplab/findings-test", owner_id=me["id"], status="AWAITING_REVIEWER")
     db_session.add(review)
     await db_session.flush()
 

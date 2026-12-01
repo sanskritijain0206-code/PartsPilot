@@ -1,5 +1,8 @@
 import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models import Review
 
 
 @pytest.mark.asyncio
@@ -40,12 +43,19 @@ async def test_list_reviews(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_reviewer_decision(client: AsyncClient):
+async def test_reviewer_decision(client: AsyncClient, db_session: AsyncSession):
     create_res = await client.post(
         "/api/v1/reviews",
         json={"repo_url": "https://github.com/looplab/decision-repo"},
     )
     review_id = create_res.json()["id"]
+
+    # Decisions are only allowed once the agent has finished
+    early = await client.post(f"/api/v1/reviews/{review_id}/decision", json={"action": "APPROVE"})
+    assert early.status_code == 409
+    review = await db_session.get(Review, review_id)
+    review.status = "AWAITING_REVIEWER"
+    await db_session.commit()
 
     # Approve
     decision_payload = {

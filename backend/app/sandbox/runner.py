@@ -76,9 +76,17 @@ class DockerSandboxRunner:
         repo_path: Optional[Path] = None,
         timeout_seconds: Optional[int] = None,
         stage: str = "EXECUTION",
+        setup_command: Optional[str] = None,
+        setup_timeout_seconds: Optional[int] = None,
+        extra_env: Optional[Dict[str, str]] = None,
     ) -> ExecutionResult:
         """
         Executes a command inside a secured, network-isolated container.
+
+        If `setup_command` is given (e.g. installing declared dependencies), it runs first in a
+        separate container that shares the ephemeral /workspace volume. Only that setup container
+        gets network access; it has the same non-root, read-only, capability-dropped hardening and
+        never receives secrets. The main command always runs with network_mode="none".
         """
         if not self.is_available:
             return ExecutionResult(
@@ -119,6 +127,10 @@ class DockerSandboxRunner:
             "HOME": "/tmp",
             "PATH": "/usr/local/bin:/usr/bin:/bin",
         }
+        if extra_env:
+            container_env.update(extra_env)
+        setup_exit_code: Optional[int] = None
+        setup_output = ""
 
         try:
             # 1. Create ephemeral Docker volume for isolated /workspace (no host directory mounted)
@@ -140,7 +152,29 @@ class DockerSandboxRunner:
                 finally:
                     helper.remove(force=True)
 
-            # 3. Create the hardened execution container
+            # 3. Optional dependency setup (network allowed, same hardening otherwise)
+            if setup_command:
+                setup_exit_code, setup_output, setup_timed_out = self._run_setup(
+                    image, setup_command, workspace_volume.name, container_env, tmpfs_config,
+                    mem_limit, nano_cpus, setup_timeout_seconds or settings.SANDBOX_SETUP_TIMEOUT_SECONDS,
+                )
+                if setup_exit_code != 0:
+                    reason = "timed out" if setup_timed_out else f"exited with code {setup_exit_code}"
+                    return ExecutionResult(
+                        stage=stage,
+                        exit_code=setup_exit_code if setup_exit_code not in (None, 0) else 1,
+                        stdout="",
+                        stderr=f"[PartsPilot Sandbox] Dependency setup `{setup_command}` {reason}.\n{setup_output[-6000:]}",
+                        duration_ms=int((time.time() - start_time) * 1000),
+                        is_env_failure=False,
+                        timed_out=setup_timed_out,
+                        error_message=f"Dependency setup {reason}",
+                        command=command,
+                        setup_command=setup_command,
+                        setup_exit_code=setup_exit_code,
+                    )
+
+            # 4. Create the hardened execution container
             container = self._client.containers.create(
                 image=image,
                 command=["sh", "-c", command],
@@ -160,10 +194,10 @@ class DockerSandboxRunner:
                 detach=True,
             )
 
-            # 4. Start execution
+            # 5. Start execution
             container.start()
 
-            # 5. Wait for exit or timeout
+            # 6. Wait for exit or timeout
             try:
                 wait_result = container.wait(timeout=timeout)
                 exit_code = wait_result.get("StatusCode", 1)
@@ -177,7 +211,7 @@ class DockerSandboxRunner:
 
             duration_ms = int((time.time() - start_time) * 1000)
 
-            # 6. Extract inspection metrics
+            # 7. Extract inspection metrics
             try:
                 container.reload()
                 container_state = container.attrs.get("State", {})
@@ -185,7 +219,7 @@ class DockerSandboxRunner:
             except Exception:
                 pass
 
-            # 7. Capture stdout and stderr
+            # 8. Capture stdout and stderr
             try:
                 stdout_logs = container.logs(stdout=True, stderr=False).decode("utf-8", errors="replace")
                 stderr_logs = container.logs(stdout=False, stderr=True).decode("utf-8", errors="replace")
@@ -199,7 +233,13 @@ class DockerSandboxRunner:
             if oom_killed:
                 stderr_logs = f"{stderr_logs}\n[PartsPilot Sandbox] Process killed due to Out Of Memory (OOM).".strip()
 
-            # 8. Classify failure type:
+            if setup_command:
+                stdout_logs = (
+                    f"[PartsPilot Sandbox] Dependency setup `{setup_command}` succeeded.\n"
+                    f"{setup_output[-3000:]}\n[PartsPilot Sandbox] Running `{command}` offline.\n{stdout_logs}"
+                )
+
+            # 9. Classify failure type:
             is_env_failure = False
             if exit_code in [126, 127] or oom_killed or timed_out:
                 is_env_failure = True
@@ -217,6 +257,9 @@ class DockerSandboxRunner:
                 timed_out=timed_out,
                 oom_killed=oom_killed,
                 error_message="Execution timed out" if timed_out else ("OOM killed" if oom_killed else None),
+                command=command,
+                setup_command=setup_command,
+                setup_exit_code=setup_exit_code,
             )
 
         except ImageNotFound as e:
@@ -250,7 +293,7 @@ class DockerSandboxRunner:
                 error_message=str(e),
             )
         finally:
-            # 9. Unconditionally destroy container and volume
+            # Unconditionally destroy container and volume
             if container is not None:
                 try:
                     container.remove(force=True)
@@ -261,3 +304,58 @@ class DockerSandboxRunner:
                     workspace_volume.remove(force=True)
                 except Exception as vol_cleanup_err:
                     logger.debug(f"Error removing volume: {vol_cleanup_err}")
+
+    def _run_setup(
+        self,
+        image: str,
+        command: str,
+        volume_name: str,
+        env: Dict[str, str],
+        tmpfs_config: Dict[str, str],
+        mem_limit: str,
+        nano_cpus: int,
+        timeout: int,
+    ) -> tuple:
+        """Runs a dependency-install command with network access. Returns (exit_code, output, timed_out)."""
+        setup = None
+        timed_out = False
+        try:
+            setup = self._client.containers.create(
+                image=image,
+                command=["sh", "-c", command],
+                working_dir="/workspace",
+                network_mode="bridge",
+                read_only=True,
+                user="1000:1000",
+                cap_drop=["ALL"],
+                security_opt=["no-new-privileges:true"],
+                pids_limit=200,
+                mem_limit=mem_limit,
+                memswap_limit=mem_limit,
+                nano_cpus=nano_cpus,
+                tmpfs=tmpfs_config,
+                volumes={volume_name: {"bind": "/workspace", "mode": "rw"}},
+                environment=env,
+                detach=True,
+            )
+            setup.start()
+            try:
+                exit_code = setup.wait(timeout=timeout).get("StatusCode", 1)
+            except (requests.exceptions.ReadTimeout, requests.exceptions.ConnectionError):
+                timed_out = True
+                exit_code = 124
+                try:
+                    setup.kill()
+                except Exception:
+                    pass
+            try:
+                output = setup.logs(stdout=True, stderr=True).decode("utf-8", errors="replace")
+            except Exception as e:
+                output = f"Failed to retrieve setup logs: {e}"
+            return exit_code, output, timed_out
+        finally:
+            if setup is not None:
+                try:
+                    setup.remove(force=True)
+                except Exception:
+                    pass

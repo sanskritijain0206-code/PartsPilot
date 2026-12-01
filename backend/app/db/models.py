@@ -24,10 +24,35 @@ def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    email = Column(String(320), nullable=False, unique=True, index=True)
+    full_name = Column(String(128), nullable=False, default="")
+    hashed_password = Column(String(255), nullable=False)
+    # Reviewer rubric: free-text standards the agent applies to every review
+    rubric = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    reviews = relationship("Review", back_populates="owner", cascade="all, delete-orphan")
+
+
+class RevokedToken(Base):
+    """JWT IDs that were signed out before they expired."""
+
+    __tablename__ = "revoked_tokens"
+
+    jti = Column(String(64), primary_key=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class Review(Base):
     __tablename__ = "reviews"
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
+    owner_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
     repo_url = Column(String(512), nullable=False, index=True)
     commit_sha = Column(String(64), nullable=True)
     status = Column(String(32), nullable=False, default="PENDING", index=True)
@@ -43,11 +68,21 @@ class Review(Base):
     # Raw AST/metadata extracted from repository
     raw_metadata = Column(JSON, nullable=True, default=dict)
     error_message = Column(Text, nullable=True)
+    rubric = Column(Text, nullable=True)  # Rubric snapshot used for this review
+    current_step = Column(String(64), nullable=True)  # Agent node currently running
     
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
     # Relationships
+    owner = relationship("User", back_populates="reviews")
+    events = relationship(
+        "AgentEvent",
+        back_populates="review",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by="AgentEvent.sequence",
+    )
     findings = relationship("Finding", back_populates="review", cascade="all, delete-orphan", lazy="selectin")
     logs = relationship("ExecutionLog", back_populates="review", cascade="all, delete-orphan", lazy="selectin")
     bom_records = relationship("BOMRecord", back_populates="review", cascade="all, delete-orphan", lazy="selectin")
@@ -71,6 +106,8 @@ class Finding(Base):
     line_number = Column(Integer, nullable=True)
     code_snippet = Column(Text, nullable=True)
     evidence = Column(Text, nullable=True)  # Ground-truth stdout/trace or AST snippet
+    # Reviewer memory: note about how the reviewer handled similar findings before
+    memory_hint = Column(Text, nullable=True)
     
     # Reviewer moderation (Human-in-the-loop)
     reviewer_status = Column(String(32), nullable=False, default="PENDING")  # PENDING, APPROVED, REJECTED, MODIFIED
@@ -126,7 +163,10 @@ class GitHubIssueDraft(Base):
 
     id = Column(String(36), primary_key=True, default=generate_uuid)
     review_id = Column(String(36), ForeignKey("reviews.id", ondelete="CASCADE"), nullable=False, index=True)
-    
+    finding_id = Column(String(36), ForeignKey("findings.id", ondelete="CASCADE"), nullable=True, index=True)
+    # ISSUE (one per finding) or NOTE (the overall review note)
+    kind = Column(String(16), nullable=False, default="ISSUE")
+
     title = Column(String(256), nullable=False)
     body = Column(Text, nullable=False)
     labels = Column(JSON, nullable=True, default=list)
@@ -137,3 +177,19 @@ class GitHubIssueDraft(Base):
     published_at = Column(DateTime(timezone=True), nullable=True)
 
     review = relationship("Review", back_populates="issue_drafts")
+
+
+class AgentEvent(Base):
+    """Timeline of what the agent did during a review (shown live in the UI)."""
+
+    __tablename__ = "agent_events"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    review_id = Column(String(36), ForeignKey("reviews.id", ondelete="CASCADE"), nullable=False, index=True)
+    sequence = Column(Integer, nullable=False, default=0)
+    step = Column(String(64), nullable=False)  # CLONE, INVENTORY, PLAN, CLAIMS, BUILD, TEST, VERIFY, BOM, DRAFT
+    level = Column(String(16), nullable=False, default="INFO")  # INFO, SUCCESS, WARNING, ERROR
+    message = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    review = relationship("Review", back_populates="events")
