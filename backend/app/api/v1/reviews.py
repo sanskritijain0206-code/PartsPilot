@@ -1,6 +1,6 @@
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,7 +22,9 @@ from app.schemas.review import (
     SampleProject,
 )
 from app.services.github_service import GitHubPublishError, publish_review
+from app.services.notify import notify_review
 from app.services.report import build_markdown_report
+from app.agents.runner import session_factory
 
 router = APIRouter()
 
@@ -49,6 +51,9 @@ def _summary(r: Review) -> ReviewSummaryResponse:
         verdict_summary=r.verdict_summary,
         current_step=r.current_step,
         error_message=r.error_message,
+        submitter_name=r.submitter_name,
+        submitter_email=r.submitter_email,
+        source=r.source or "web",
         findings_count=len(r.findings),
         pending_count=sum(1 for f in r.findings if f.reviewer_status == "PENDING"),
         created_at=r.created_at,
@@ -86,8 +91,13 @@ async def create_review(
     payload: ReviewCreate,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    x_api_key: str | None = Header(default=None, alias="X-API-Key"),
+    user_agent: str | None = Header(default=None, alias="User-Agent"),
 ):
-    """Submits a repository for review and starts the agent in the background."""
+    """
+    Submits a repository for review and starts the agent in the background.
+    Also used by the n8n intake workflow (authenticated with an X-API-Key).
+    """
     try:
         ref = parse_repo_url(payload.repo_url)
     except ValueError as e:
@@ -99,6 +109,9 @@ async def create_review(
         commit_sha=(payload.commit_sha or "").strip() or None,
         status=ReviewStatus.PENDING.value,
         rubric=(payload.rubric or "").strip() or user.rubric,
+        submitter_name=(payload.submitter_name or "").strip() or None,
+        submitter_email=payload.submitter_email,
+        source=("n8n" if "n8n" in (user_agent or "").lower() else "api") if x_api_key else "web",
     )
     db.add(review)
     await db.commit()
@@ -224,6 +237,9 @@ async def publish_review_to_github(
         result = await publish_review(db, review)
     except GitHubPublishError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    if result.published and not result.failed:
+        issues = [{"title": p.title, "url": p.url or "", "kind": p.kind} for p in result.published]
+        await notify_review(session_factory(), review.id, "review.published", issues)
     return result
 
 

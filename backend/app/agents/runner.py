@@ -19,6 +19,7 @@ from app.agents.graph import build_review_graph
 from app.config import settings
 from app.db import database
 from app.db.models import Review
+from app.services.notify import notify_review
 
 logger = logging.getLogger("partspilot.agent")
 
@@ -38,6 +39,11 @@ def configure_session_factory(factory: Optional[Callable]) -> None:
 
 def _session_factory() -> Callable:
     return _session_factory_override or database.async_session_factory
+
+
+def session_factory() -> Callable:
+    """The session factory background work should use (tests can override it)."""
+    return _session_factory()
 
 
 def _get_semaphore() -> asyncio.Semaphore:
@@ -99,6 +105,18 @@ async def run_review(review_id: str, **ctx_overrides) -> None:
                 logger.exception("Could not record failure for review %s", review_id)
         finally:
             shutil.rmtree(workdir, ignore_errors=True)
+
+    # Tell n8n (if configured) that the review is ready for approval or has failed
+    try:
+        async with factory() as db:
+            final = await db.get(Review, review_id)
+            final_status = final.status if final else None
+        if final_status == "AWAITING_REVIEWER":
+            await notify_review(factory, review_id, "review.completed")
+        elif final_status == "FAILED":
+            await notify_review(factory, review_id, "review.failed")
+    except Exception:
+        logger.exception("Could not send notification for review %s", review_id)
 
 
 async def wait_for_review(review_id: str, timeout: float = 600) -> None:

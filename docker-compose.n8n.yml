@@ -1,0 +1,33 @@
+# n8n for PartsPilot: submission intake form + email notifications.
+# Start:  make n8n        Import & publish workflows:  make n8n-setup
+# Values come from the .env file next to this file (see .env.example, "n8n" section).
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest   # workflows tested with n8n 2.49
+    container_name: partspilot-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_SECURE_COOKIE=false
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false   # workflows read the settings below with $env
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - TZ=Asia/Kolkata
+      # How n8n reaches the PartsPilot backend running on your Mac
+      - PARTSPILOT_URL=${N8N_PARTSPILOT_URL:-http://host.docker.internal:8000}
+      - PARTSPILOT_API_KEY=${N8N_PARTSPILOT_API_KEY:-}
+      - PARTSPILOT_WEBHOOK_TOKEN=${N8N_WEBHOOK_TOKEN:-}
+      # Email (Gmail SMTP with an App Password)
+      - GMAIL_ADDRESS=${GMAIL_ADDRESS:-}
+      - GMAIL_APP_PASSWORD=${GMAIL_APP_PASSWORD:-}
+      - WF_DIR=/partspilot/workflows
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/partspilot:ro
+
+volumes:
+  n8n_data:

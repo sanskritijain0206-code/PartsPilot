@@ -1,4 +1,4 @@
-.PHONY: evaluate check-gemini check-github
+.PHONY: evaluate check-gemini check-github n8n n8n-setup n8n-restart n8n-stop n8n-logs
 .PHONY: help setup install install-backend install-frontend docker-build-runners migrate dev run-backend run-frontend build-frontend start test test-security test-e2e docker-clean-sandboxes clean
 
 VENV    = backend/.venv
@@ -17,6 +17,9 @@ help:
 	@echo "  make evaluate               Run the agent on all labelled repos and score it (precision, recall, ...)"
 	@echo "  make check-gemini           Check that your Gemini key and model work"
 	@echo "  make check-github REPO=o/r  Check that your GitHub token can open issues (posts nothing)"
+	@echo "  make n8n                    Start n8n (intake form + email notifications) at http://localhost:5678"
+	@echo "  make n8n-setup              Import and publish the PartsPilot workflows into n8n"
+	@echo "  make n8n-stop / n8n-logs    Stop n8n / show its logs"
 	@echo "  make migrate                Apply database migrations"
 	@echo "  make docker-clean-sandboxes Remove leftover sandbox containers/volumes"
 	@echo "  make clean                  Remove caches and build output"
@@ -76,6 +79,26 @@ check-gemini:
 
 check-github:
 	$(PY) scripts/check_github.py $(REPO)
+
+N8N_COMPOSE = docker compose -f docker-compose.n8n.yml
+
+n8n:
+	$(N8N_COMPOSE) up -d
+	@echo "n8n is starting at http://localhost:5678 (first visit: create the n8n owner account)"
+
+n8n-setup:
+	$(N8N_COMPOSE) exec n8n sh /partspilot/setup.sh
+	$(N8N_COMPOSE) restart n8n
+	@echo "Done. Student form: http://localhost:5678/form/partspilot-submit"
+
+n8n-restart:
+	$(N8N_COMPOSE) restart n8n
+
+n8n-stop:
+	$(N8N_COMPOSE) down
+
+n8n-logs:
+	$(N8N_COMPOSE) logs -f --tail=100 n8n
 
 docker-clean-sandboxes:
 	docker volume prune --filter "label=partspilot=sandbox" -f

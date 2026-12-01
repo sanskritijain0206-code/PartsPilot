@@ -159,6 +159,13 @@ with sync_playwright() as p:
     page.fill("#cur", "partspilot123"); page.fill("#new", "newpassword1"); page.fill("#conf", "newpassword1")
     page.get_by_role("button", name="Change password").click()
     expect(page.get_by_text("Password changed.")).to_be_visible()
+    # n8n integration: create an API key (shown once) and, if n8n is configured, send a test email
+    page.get_by_role("button", name="Create key").click()
+    expect(page.get_by_test_id("new-api-key")).to_contain_text("pp_")
+    test_btn = page.get_by_role("button", name="Send test email")
+    if test_btn.is_enabled():
+        test_btn.click()
+        expect(page.get_by_role("alert").filter(has_text="n8n")).to_be_visible()
     shot(page, "12_settings")
 
     # Rubric pre-fills new review form

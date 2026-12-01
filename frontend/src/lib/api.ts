@@ -1,6 +1,8 @@
 // Small typed client for the PartsPilot API. Adds the sign-in token and turns errors into readable messages.
 import type {
+  ApiKeyInfo,
   Finding,
+  IntegrationStatus,
   Health,
   PublishResult,
   ReviewDetail,
@@ -132,4 +134,11 @@ export const api = {
 
   // System
   health: () => request<Health>("GET", "/health"),
+
+  // n8n integration
+  integrationStatus: () => request<IntegrationStatus>("GET", "/integrations/status"),
+  listApiKeys: () => request<ApiKeyInfo[]>("GET", "/integrations/api-keys"),
+  createApiKey: (name: string) => request<ApiKeyInfo & { key: string }>("POST", "/integrations/api-keys", { name }),
+  deleteApiKey: (id: string) => request<void>("DELETE", `/integrations/api-keys/${id}`),
+  testN8n: () => request<{ ok: boolean; message: string }>("POST", "/integrations/n8n/test"),
 };

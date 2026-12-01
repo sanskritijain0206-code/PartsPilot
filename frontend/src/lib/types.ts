@@ -45,6 +45,9 @@ export interface ReviewSummary {
   verdict_summary: string | null;
   current_step: string | null;
   error_message: string | null;
+  submitter_name: string | null;
+  submitter_email: string | null;
+  source: "web" | "n8n" | "api" | string;
   findings_count: number;
   pending_count: number;
   created_at: string;
@@ -149,6 +152,22 @@ export interface Health {
   llm_ready: boolean;
   github_token_configured: boolean;
   agent_enabled: boolean;
+  n8n_webhook_configured: boolean;
+}
+
+export interface ApiKeyInfo {
+  id: string;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface IntegrationStatus {
+  n8n_webhook_configured: boolean;
+  n8n_webhook_url: string | null;
+  webhook_token_configured: boolean;
+  app_base_url: string;
 }
 
 export const ACTIVE_STATUSES: ReviewStatus[] = ["PENDING", "CLONING", "ANALYZING", "BUILDING", "TESTING", "AUDITING"];

@@ -53,4 +53,5 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         "llm_ready": settings.llm_enabled,
         "github_token_configured": settings.github_enabled,
         "agent_enabled": settings.AGENT_ENABLED,
+        "n8n_webhook_configured": settings.n8n_enabled,
     }

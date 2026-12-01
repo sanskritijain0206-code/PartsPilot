@@ -186,7 +186,11 @@ export default function DashboardPage() {
                       <Link to={`/reviews/${r.id}`} className="font-medium text-text hover:text-[color:var(--neon-cyan)]">
                         {repoName(r.repo_url)}
                       </Link>
-                      {r.project_type && <div className="text-xs text-muted">{r.project_type}</div>}
+                      <div className="text-xs text-muted">
+                        {[r.project_type, r.submitter_name && `by ${r.submitter_name}`, r.source === "n8n" && "via n8n"]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={r.status} step={r.current_step} />

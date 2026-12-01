@@ -13,6 +13,7 @@ import json
 import logging
 import re
 import threading
+import time
 from typing import Any, Optional
 
 from app.config import settings
@@ -31,6 +32,7 @@ class LLMClient:
         self.last_error: Optional[str] = None
         self._lock = threading.Lock()
         self._client = None
+        self.model = settings.LLM_MODEL
         if settings.llm_enabled:
             try:
                 from google import genai
@@ -57,8 +59,8 @@ class LLMClient:
         if self.failures and self.successes == 0:
             return f"heuristic (Gemini unavailable: {(self.last_error or 'error')[:120]})"
         if self.failures:
-            return f"gemini ({settings.LLM_MODEL}), {self.failures} call(s) fell back to heuristics"
-        return f"gemini ({settings.LLM_MODEL})"
+            return f"gemini ({self.model}), {self.failures} call(s) fell back to heuristics"
+        return f"gemini ({self.model})"
 
     def generate_json(self, system: str, prompt: str) -> Optional[Any]:
         """Asks the model for JSON. Returns the parsed object or None on any problem."""
@@ -67,15 +69,7 @@ class LLMClient:
                 return None
             self.calls += 1
         try:
-            response = self._client.models.generate_content(
-                model=settings.LLM_MODEL,
-                contents=prompt,
-                config=self._types.GenerateContentConfig(
-                    system_instruction=system,
-                    response_mime_type="application/json",
-                ),
-            )
-            text = (response.text or "").strip()
+            text = self._generate_with_retry(system, prompt)
             self.successes += 1
             return parse_json_loose(text)
         except Exception as e:
@@ -88,6 +82,39 @@ class LLMClient:
                 with self._lock:
                     self.calls = self.max_calls
             return None
+
+    def _call(self, model: str, system: str, prompt: str) -> str:
+        response = self._client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config=self._types.GenerateContentConfig(system_instruction=system, response_mime_type="application/json"),
+        )
+        return (response.text or "").strip()
+
+    def _generate_with_retry(self, system: str, prompt: str) -> str:
+        """Busy model (503/429): wait and retry once, then switch to LLM_FALLBACK_MODEL for the rest of the review."""
+        try:
+            return self._call(self.model, system, prompt)
+        except Exception as e:
+            if not _is_busy(e):
+                raise
+            logger.info("Model %s is busy, retrying in 3 s", self.model)
+            time.sleep(3)
+            try:
+                return self._call(self.model, system, prompt)
+            except Exception as e2:
+                fallback = settings.LLM_FALLBACK_MODEL
+                if not _is_busy(e2) or not fallback or fallback == self.model:
+                    raise
+                logger.warning("Model %s still busy; switching to %s", self.model, fallback)
+                text = self._call(fallback, system, prompt)
+                self.model = fallback
+                return text
+
+
+def _is_busy(e: Exception) -> bool:
+    msg = str(e).upper()
+    return any(k in msg for k in ("503", "UNAVAILABLE", "429", "RESOURCE_EXHAUSTED", "OVERLOADED", "HIGH DEMAND"))
 
 
 def parse_json_loose(text: str) -> Optional[Any]:

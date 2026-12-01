@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Optional, List, Dict, Any
 from enum import Enum
 from app.schemas.common import UTCDateTime
-from pydantic import BaseModel, HttpUrl, Field, ConfigDict
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from app.schemas.finding import FindingResponse
 from app.schemas.bom import BOMRecordResponse
 from app.schemas.issue import GitHubIssueDraftResponse
@@ -77,6 +77,8 @@ class ReviewCreate(BaseModel):
     )
     commit_sha: Optional[str] = Field(None, max_length=64, description="Optional branch, tag or commit SHA to review")
     rubric: Optional[str] = Field(None, max_length=8000, description="Optional rubric for this review only")
+    submitter_name: Optional[str] = Field(None, max_length=128, description="Student/author who submitted the project")
+    submitter_email: Optional[EmailStr] = Field(None, description="Where to send the result (used by n8n)")
 
 
 class ReviewSummaryResponse(BaseModel):
@@ -91,6 +93,9 @@ class ReviewSummaryResponse(BaseModel):
     verdict_summary: Optional[str] = None
     current_step: Optional[str] = None
     error_message: Optional[str] = None
+    submitter_name: Optional[str] = None
+    submitter_email: Optional[str] = None
+    source: str = "web"
     findings_count: int = 0
     pending_count: int = 0
     created_at: UTCDateTime
@@ -114,6 +119,9 @@ class ReviewDetailResponse(BaseModel):
     error_message: Optional[str] = None
     rubric: Optional[str] = None
     current_step: Optional[str] = None
+    submitter_name: Optional[str] = None
+    submitter_email: Optional[str] = None
+    source: str = "web"
     created_at: UTCDateTime
     updated_at: UTCDateTime
 

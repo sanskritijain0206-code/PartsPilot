@@ -218,6 +218,12 @@ export default function ReviewDetailPage() {
             <StatusBadge status={review.status} step={review.current_step} />
             <span>Started {dateTime(review.created_at)}</span>
             {review.commit_sha && <span className="font-mono text-xs">@ {review.commit_sha.slice(0, 10)}</span>}
+            {review.submitter_name && (
+              <Badge tone="primary" title={review.submitter_email ?? undefined}>
+                Submitted by {review.submitter_name}
+                {review.source === "n8n" ? " via n8n" : ""}
+              </Badge>
+            )}
           </span>
         }
         actions={

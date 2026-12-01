@@ -1,0 +1,142 @@
+{
+  "id": "PPintakeForm0001",
+  "name": "PartsPilot - Submission intake",
+  "nodes": [
+    {
+      "id": "b4d40f00-e0e2-4250-81e6-d5329fc2a7b4",
+      "name": "Submission form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "8f0c2c1e-6b8a-4c55-9d1e-6a1f0c0ffe01",
+      "parameters": {
+        "formTitle": "Submit your project for review",
+        "formDescription": "PartsPilot will build your code, run its tests, check the README and the bill of materials, and a reviewer will send you the results.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Your name",
+              "requiredField": true,
+              "placeholder": "Sanskriti Jain"
+            },
+            {
+              "fieldLabel": "Your email",
+              "fieldType": "email",
+              "requiredField": true,
+              "placeholder": "you@example.com"
+            },
+            {
+              "fieldLabel": "GitHub repository URL",
+              "requiredField": true,
+              "placeholder": "https://github.com/owner/repo"
+            },
+            {
+              "fieldLabel": "Branch (optional)",
+              "placeholder": "main"
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Thanks! Your project was sent to PartsPilot for review. You'll get an email when the reviewer publishes the results."
+            }
+          },
+          "path": "partspilot-submit"
+        }
+      }
+    },
+    {
+      "id": "f874431e-7533-44e6-b5a3-ee2a98cc8543",
+      "name": "Start PartsPilot review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PARTSPILOT_URL }}/api/v1/reviews",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{ $env.PARTSPILOT_API_KEY }}"
+            },
+            {
+              "name": "User-Agent",
+              "value": "n8n-partspilot"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ repo_url: $json['GitHub repository URL'].trim(), commit_sha: ($json['Branch (optional)'] || '').trim() || null, submitter_name: $json['Your name'], submitter_email: $json['Your email'] }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "6f721432-37a6-4d96-9e13-5922635096fb",
+      "name": "Tell student it failed",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        520,
+        120
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "PPgmailSmtp00001",
+          "name": "Gmail (PartsPilot)"
+        }
+      },
+      "parameters": {
+        "fromEmail": "={{ $env.GMAIL_ADDRESS }}",
+        "toEmail": "={{ $('Submission form').item.json['Your email'] }}",
+        "subject": "Your PartsPilot submission could not be started",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family:Arial,sans-serif;color:#0a1530\"><p>Hi {{ $('Submission form').item.json['Your name'] }},</p><p>PartsPilot could not start a review of <b>{{ $('Submission form').item.json['GitHub repository URL'] }}</b>.</p><p>Reason: {{ (($json.error && $json.error.message) || '').match(/detail\\\\?\":\\s*\\\\?\"(.*?)\\\\?\"/)?.[1] || ($json.error && $json.error.message) || 'unknown error' }}</p><p>Please check that the link is a <b>public</b> GitHub repository (https://github.com/owner/repo) and submit again.</p></div>",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Submission form": {
+      "main": [
+        [
+          {
+            "node": "Start PartsPilot review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start PartsPilot review": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Tell student it failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}

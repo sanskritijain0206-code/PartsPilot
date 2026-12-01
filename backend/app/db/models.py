@@ -36,6 +36,23 @@ class User(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     reviews = relationship("Review", back_populates="owner", cascade="all, delete-orphan")
+    api_keys = relationship("ApiKey", back_populates="user", cascade="all, delete-orphan")
+
+
+class ApiKey(Base):
+    """Long-lived keys for automation tools such as n8n. Only a SHA-256 hash is stored."""
+
+    __tablename__ = "api_keys"
+
+    id = Column(String(36), primary_key=True, default=generate_uuid)
+    user_id = Column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(100), nullable=False)
+    prefix = Column(String(16), nullable=False)  # first characters, shown in the UI to recognise the key
+    key_hash = Column(String(64), nullable=False, unique=True, index=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User", back_populates="api_keys")
 
 
 class RevokedToken(Base):
@@ -70,6 +87,10 @@ class Review(Base):
     error_message = Column(Text, nullable=True)
     rubric = Column(Text, nullable=True)  # Rubric snapshot used for this review
     current_step = Column(String(64), nullable=True)  # Agent node currently running
+    # Who submitted the project (filled when a submission comes in through n8n or the API)
+    submitter_name = Column(String(128), nullable=True)
+    submitter_email = Column(String(320), nullable=True)
+    source = Column(String(32), nullable=False, default="web")  # web | n8n | api
     
     created_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)

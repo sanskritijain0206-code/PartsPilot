@@ -7,6 +7,13 @@
 
 ---
 
+## 0. Problem, users and measurable outcome
+
+- **Problem:** reviewing a hardware/software project submission is slow, repetitive work. The reviewer has to clone the repository, work out how to build it, run it, check every README claim against the code, cross-check the parts list against the firmware, and write up issues and a justification. Checks get skipped, standards vary between reviewers, and notes end up thin.
+- **Target users:** teachers and teaching assistants grading project repositories, reviewers of hackathon and maker-programme submissions, and maintainers triaging contributions.
+- **Measurable outcome:** finding precision and recall against a human reviewer, verdict agreement, share of evidence-backed findings, build/test diagnosis accuracy, and review time per repository (see [Evaluation](#evaluation-proposal-section-9)).
+- **Not a chatbot:** there is no chat box. Given a repository link, the agent plans and carries out a multi-step review on its own: it clones, builds, runs tests, searches code, parses the BOM, diagnoses failures and retries, and drafts issues. A human approves before anything is posted.
+
 ## 1. What it does
 
 A reviewer pastes a GitHub repository link. PartsPilot's agent:
@@ -22,9 +29,58 @@ A reviewer pastes a GitHub repository link. PartsPilot's agent:
 
 The reviewer's rubric and past approve/reject decisions are stored, so later reviews follow the same standards.
 
+### Sample input and output
+
+**Input** (UI, API or the n8n form): `https://github.com/owner/repo` (optionally a branch and a rubric).
+
+**Output** for the bundled `bad_bom_arduino_project` sample:
+
+```text
+Verdict: FAIL - 2 high-severity verified problem(s). Build: SUCCESS (PlatformIO, offline sandbox). Tests: NO_TESTS.
+[VERIFIED][HIGH]   Pin mismatch for L298N: documented 9, code uses 5      src/main.cpp:5  #define MOTOR_PWM_PIN 5
+[VERIFIED][HIGH]   BOM part not used in code: BMP280                       Searched 2 source files for bmp280, BMx280: 0 matches
+[VERIFIED][MEDIUM] Code uses a part missing from the BOM: Servo motor     src/main.cpp:2  #include <Servo.h>
+[VERIFIED][MEDIUM] README claim not backed by the code: "Reads barometric pressure from the BMP280 every second"
+```
+
+Each finding becomes a drafted GitHub issue. After approval, PartsPilot posts the issues plus a review note, and
+n8n emails the student. A Markdown report can be downloaded at any time.
+
 ---
 
 ## 2. Architecture
+
+### Agent loop (perceive → reason → plan → act → reflect)
+
+```mermaid
+flowchart LR
+    U["User / UI<br/>(React app, API, n8n form)"] --> CORE["Agent core<br/>(LangGraph state machine)"]
+    CORE --> PER["Perceive<br/>clone + inventory:<br/>language, build system,<br/>README, BOM, tests"]
+    PER --> PLAN["Reason & plan<br/>pick checks by repo type;<br/>extract README claims (Gemini);<br/>pick build/test strategy"]
+    PLAN --> ACT["Act: tool selection & execution<br/>Docker sandbox build/test,<br/>code search, BOM parser,<br/>file checks"]
+    ACT --> OBS["Observe results<br/>exit codes, logs,<br/>search hits, BOM diff"]
+    OBS --> REF{"Reflect<br/>diagnose: project fault,<br/>recoverable, or environment?<br/>claim vague?"}
+    REF -- "recoverable: retry another way<br/>(install deps, unittest, longer timeout,<br/>Arduino library, extra search)" --> ACT
+    REF -- "evidence is solid" --> DRAFT["Draft findings<br/>(Verified / Suggested),<br/>verdict, justification"]
+    MEM[("Memory<br/>rubric + past approve/reject<br/>decisions")] -.-> PLAN
+    MEM -.-> DRAFT
+    DRAFT --> HUMAN{{"Human approval<br/>approve / edit / drop"}}
+    HUMAN --> OUT["Final response<br/>GitHub issues + review note,<br/>report, n8n email"]
+    SAFE["Safety checks<br/>sandbox limits, evidence policy,<br/>execution limits, approval gate"] -.-> ACT
+    SAFE -.-> HUMAN
+```
+
+| Agent capability | Where it is in the code |
+|---|---|
+| Perceive | `agents/graph.py` `clone`, `inventory` nodes; `tools/repo.py` |
+| Reason & plan | `plan`, `extract_claims` nodes; `strategy.py` picks build/test attempts per project type |
+| Act (tools) | Docker sandbox (`sandbox/runner.py`), code search, BOM parser (`tools/bom.py`), claim checks (`tools/claims.py`), GitHub API, n8n webhook |
+| Reflect / self-correct | `strategy.diagnose()` decides retry vs report vs environment problem; vague claims get a second search; one longer-timeout retry; busy LLM → retry → fallback model |
+| Memory | Reviewer rubric + past approve/reject decisions (`tools/drafting.py` `memory_hint`) |
+| Human approval | Nothing is posted until the reviewer approves the review (`api/v1/reviews.py` `publish`) |
+| Execution limits | Time/CPU/RAM/process limits per sandbox run, retry cap, repo size cap, LLM call budget, 30-min review limit |
+
+### System components
 
 ```mermaid
 flowchart LR
@@ -36,7 +92,12 @@ flowchart LR
     AG --> LLM["Google Gemini<br/>(optional, heuristic fallback)"]
     AG --> TOOLS["Tools: code search,<br/>BOM parser, claim checker"]
     API -- after approval --> GH["GitHub API<br/>issues + review note"]
+    N8N["n8n<br/>(intake form + email)"] -- "X-API-Key: start review" --> API
+    API -- "events (X-PartsPilot-Token)" --> N8N
 ```
+
+**n8n** handles intake and notifications around the agent: students submit through an n8n form, and n8n emails the
+reviewer when a review is ready and the student when it is published. See [`n8n/README.md`](n8n/README.md).
 
 ### Agent workflow (LangGraph state machine)
 
@@ -86,8 +147,9 @@ flowchart TD
 | Sandbox | Docker SDK: `network_mode=none`, read-only rootfs, non-root, caps dropped, CPU/RAM/PID limits |
 | Build/test runners | pip/pytest, npm, PlatformIO, arduino-cli (images in `sandboxes/`) |
 | GitHub | PyGithub (issues + review note) |
+| Automation | n8n (submission form, Gmail notifications) via `docker-compose.n8n.yml` |
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS, React Router ("Midnight Blue + Neon" theme in `src/theme.css`) |
-| Tests | pytest (80 backend tests), Playwright end-to-end UI test, evaluation harness over 12 labelled repos |
+| Tests | pytest (86 backend tests), Playwright end-to-end UI test, evaluation harness over 12 labelled repos |
 
 ---
 
@@ -121,7 +183,10 @@ make docker-build-runners
 make check-gemini
 make check-github REPO=your-name/your-test-repo
 
-# 6. Run it
+# 6. (Optional) n8n intake form + email notifications: see n8n/README.md
+make n8n && make n8n-setup
+
+# 7. Run it
 make start         # builds the UI and serves everything at http://localhost:8000
 # or, while developing:
 make dev           # backend on :8000 (API docs at /docs) + hot-reloading UI on :5173
@@ -181,14 +246,16 @@ Interactive docs: `http://localhost:8000/docs`. Main endpoints (all except `/hea
 | POST | `/api/v1/reviews/{id}/publish` | Post approved findings + note to GitHub |
 | GET | `/api/v1/reviews/{id}/report` | Markdown report |
 | GET/PATCH | `/api/v1/findings/{id}` | Read / approve / edit / drop a finding |
-| GET | `/api/v1/health` | Database, Docker, runner images, Gemini and GitHub status |
+| GET | `/api/v1/health` | Database, Docker, runner images, Gemini, GitHub and n8n status |
+| GET/POST/DELETE | `/api/v1/integrations/api-keys` | API keys for n8n (`X-API-Key` header) |
+| POST | `/api/v1/integrations/n8n/test` | Send a test event to n8n |
 
 ---
 
 ## 6. Testing
 
 ```bash
-make test            # 80 backend tests (Docker tests are skipped if Docker isn't running)
+make test            # 86 backend tests (Docker tests are skipped if Docker isn't running)
 make evaluate        # score the agent on 12 labelled repositories (see evaluation/README.md)
 make test-security   # sandbox containment tests only
 make test-e2e        # browser click-through (needs: pip install playwright && python -m playwright install chromium,
@@ -201,6 +268,7 @@ make test-e2e        # browser click-through (needs: pip install playwright && p
 | `test_agent_tools.py` | URL validation, claim extraction/verification, BOM parsing and comparison, retry diagnosis, verdict rules, reviewer memory, LLM fallback |
 | `test_agent_pipeline.py` | Full agent runs: pass, dependency retry, failing tests, Docker down, firmware BOM audit, private repo, memory, plus a real Docker run |
 | `test_publish_api.py` | Approval gate, publishing only approved findings, no duplicates, GitHub errors, edits updating drafts, report |
+| `test_n8n_integration.py` | API keys, n8n submissions with submitter details, events sent after reviews, token header, error messages |
 | `test_sandbox_security.py` | Non-root, read-only filesystem, no network, resource limits (real Docker) |
 | `e2e/ui_smoke_test.py` | Every button and flow in the UI, in a real browser |
 
@@ -247,6 +315,7 @@ since been fixed. Run `make evaluate` on your own machine for the final numbers.
 - Without a Gemini key, claim extraction and the justification note use simpler heuristics.
 - BOM matching uses a catalogue of common maker parts plus code search; unusual parts get *Suggested* rather than *Verified* findings.
 - Reviews run inside the API process (one server). For many users, move them to a task queue.
+- n8n emails use a Gmail App Password over SMTP; the n8n instance is meant to run locally next to PartsPilot.
 
 ---
 
@@ -282,9 +351,11 @@ PartsPilot/
 - [x] Phase 4: evidence verification of README claims, BOM-vs-code and pin checks
 - [x] Phase 5: verdict, justification, reviewer approval, reviewer memory, GitHub publishing
 - [x] Phase 6: React reviewer UI with accounts and sign-in
-- [x] Phase 7: automated tests, end-to-end UI test, seeded-fault samples
+- [x] Phase 7: automated tests, end-to-end UI test, seeded-fault samples, evaluation harness
+- [x] n8n integration: submission form and email notifications
+- [ ] Report (3–5 pages) and optional demo video: see `docs/REPORT_OUTLINE.md`, `docs/DEMO_SCRIPT.md` and `docs/VIVA_PREP.md`
 
 ## Attribution
 
-Built with FastAPI, LangGraph, SQLAlchemy, Docker SDK for Python, PyGithub, Google GenAI SDK, React, Vite,
-Tailwind CSS and lucide icons. Parts of the implementation were developed with AI assistance (Claude).
+Built with FastAPI, LangGraph, SQLAlchemy, Alembic, Docker SDK for Python, PyGithub, Google GenAI SDK, httpx,
+bcrypt, PyJWT, n8n, React, Vite, Tailwind CSS, React Router, lucide icons and the Outfit font (Fontsource). Parts of the implementation were developed with AI assistance (Claude).

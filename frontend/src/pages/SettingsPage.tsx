@@ -1,6 +1,7 @@
 import { CircleCheck, CircleX, KeyRound, ServerCog, UserRound } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useAuth } from "../auth/AuthContext";
+import N8nSection from "../components/N8nSection";
 import { Alert, Button, NeonIcon, PageHeader } from "../components/ui";
 import type { LucideIcon } from "lucide-react";
 import type { Neon } from "../lib/features";
@@ -133,6 +134,8 @@ export default function SettingsPage() {
           </form>
         </Section>
 
+        <N8nSection />
+
         <Section icon={ServerCog} neon="cyan" title="System status" description="What the server can do right now. Secrets are configured in the backend's .env file, never in the browser.">
           {healthError && <Alert>{healthError}</Alert>}
           {health && (
@@ -146,6 +149,8 @@ export default function SettingsPage() {
               ))}
               <StatusRow ok={health.llm_ready} label={`AI model (${health.llm_model})`}
                          detail={health.llm_ready ? "Gemini is configured." : "No GEMINI_API_KEY, so the agent uses its built-in heuristics."} />
+              <StatusRow ok={health.n8n_webhook_configured} label="n8n notifications"
+                         detail={health.n8n_webhook_configured ? "N8N_WEBHOOK_URL is set." : "Set N8N_WEBHOOK_URL in .env to get emails through n8n."} />
               <StatusRow ok={health.github_token_configured} label="GitHub publishing"
                          detail={health.github_token_configured ? "GITHUB_TOKEN is set." : "Set GITHUB_TOKEN in .env to post approved issues."} />
             </ul>

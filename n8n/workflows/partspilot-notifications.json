@@ -1,0 +1,330 @@
+{
+  "id": "PPnotifyEvents01",
+  "name": "PartsPilot - Notifications",
+  "nodes": [
+    {
+      "id": "fbfeab8e-4f4a-40b6-b482-f0faf57d6bab",
+      "name": "PartsPilot event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "3b7e4a9d-2c1f-4e8b-a6d5-6a1f0c0ffe02",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "partspilot-events",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "8bd8145d-42d4-4013-a730-a11cc2bc7dba",
+      "name": "Token matches?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c33ee455-de74-4911-90c0-bc487ef0ebb5",
+              "leftValue": "={{ $json.headers['x-partspilot-token'] }}",
+              "rightValue": "={{ $env.PARTSPILOT_WEBHOOK_TOKEN }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "402283f6-9a88-43da-b61f-2bde6b595b68",
+      "name": "Which event?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [
+        440,
+        -20
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "98593285-1381-4633-91f5-cb034a5c7231",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "review.completed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ready"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "e2631fc9-b2d4-45c7-ba32-361ab7f62635",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "review.failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "failed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "9b763382-8627-4922-9831-e975f4d4efc6",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "review.published",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "published"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "3c1640e3-d722-4618-9aa3-2001332f3a7c",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "test",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "test"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d20c0398-d891-4ca1-a4bc-5077b84b1402",
+      "name": "Email reviewer: ready to approve",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        -200
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "PPgmailSmtp00001",
+          "name": "Gmail (PartsPilot)"
+        }
+      },
+      "parameters": {
+        "fromEmail": "={{ $env.GMAIL_ADDRESS }}",
+        "toEmail": "={{ $json.body.reviewer.email }}",
+        "subject": "=PartsPilot: {{ $json.body.review.repo_url.replace('https://github.com/', '') }} is ready for your approval ({{ ($json.body.review.verdict || '').replace('_', ' ') }})",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family:Arial,sans-serif;color:#0a1530\"><h2 style=\"margin:0 0 8px\">Review ready for approval</h2><p><b>{{ $json.body.review.repo_url }}</b>{{ $json.body.review.submitter_name ? ' - submitted by ' + $json.body.review.submitter_name : '' }}</p><p>Verdict: <b>{{ ($json.body.review.verdict || 'n/a').replace('_', ' ') }}</b><br>{{ $json.body.review.verdict_summary || '' }}</p><p>Build: {{ $json.body.review.build_status }} | Tests: {{ $json.body.review.test_status }}<br>Findings: {{ $json.body.review.findings_total }} ({{ $json.body.review.findings_verified }} verified)</p><p><a href=\"{{ $json.body.review.url }}\" style=\"display:inline-block;padding:10px 18px;border-radius:999px;background:#2f6bff;color:#fff;text-decoration:none;font-weight:600\">Open review &amp; approve</a></p><p style=\"color:#6b7280;font-size:12px\">Nothing has been posted to GitHub yet.</p></div>",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "738351df-ab46-4ba4-ae3e-5c9855ce96b7",
+      "name": "Email reviewer: review failed",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        -40
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "PPgmailSmtp00001",
+          "name": "Gmail (PartsPilot)"
+        }
+      },
+      "parameters": {
+        "fromEmail": "={{ $env.GMAIL_ADDRESS }}",
+        "toEmail": "={{ $json.body.reviewer.email }}",
+        "subject": "=PartsPilot: review of {{ $json.body.review.repo_url.replace('https://github.com/', '') }} failed",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family:Arial,sans-serif;color:#0a1530\"><h2 style=\"margin:0 0 8px\">Review could not finish</h2><p><b>{{ $json.body.review.repo_url }}</b></p><p>{{ $json.body.review.error_message || 'Unknown error' }}</p><p><a href=\"{{ $json.body.review.url }}\" style=\"display:inline-block;padding:10px 18px;border-radius:999px;background:#2f6bff;color:#fff;text-decoration:none;font-weight:600\">Open review</a></p></div>",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "7ecd176c-0ea3-4b92-83de-dd33058fcc5b",
+      "name": "Email student: results published",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        120
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "PPgmailSmtp00001",
+          "name": "Gmail (PartsPilot)"
+        }
+      },
+      "parameters": {
+        "fromEmail": "={{ $env.GMAIL_ADDRESS }}",
+        "toEmail": "={{ $json.body.review.submitter_email || $json.body.reviewer.email }}",
+        "subject": "=Your PartsPilot review is ready: {{ ($json.body.review.verdict || '').replace('_', ' ') }}",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family:Arial,sans-serif;color:#0a1530\"><p>Hi {{ $json.body.review.submitter_name || 'there' }},</p><p>Your project <b>{{ $json.body.review.repo_url }}</b> has been reviewed.</p><p>Verdict: <b>{{ ($json.body.review.verdict || 'n/a').replace('_', ' ') }}</b><br>{{ $json.body.review.verdict_summary || '' }}</p><p>The reviewer opened these issues on your repository:</p><ul>{{ ($json.body.issues || []).map(i => '<li><a href=\"' + i.url + '\">' + i.title + '</a></li>').join('') }}</ul><p style=\"color:#6b7280;font-size:12px\">Drafted with AI assistance by PartsPilot and approved by your reviewer, {{ $json.body.reviewer.name }}.</p></div>",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "bf89463b-7194-49c1-8a62-cec751ac6376",
+      "name": "Email reviewer: test",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        280
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "PPgmailSmtp00001",
+          "name": "Gmail (PartsPilot)"
+        }
+      },
+      "parameters": {
+        "fromEmail": "={{ $env.GMAIL_ADDRESS }}",
+        "toEmail": "={{ $json.body.reviewer.email }}",
+        "subject": "PartsPilot is connected to n8n",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family:Arial,sans-serif;color:#0a1530\"><h2 style=\"margin:0 0 8px\">It works!</h2><p>PartsPilot can send events to n8n, and n8n can send email. You'll get messages here when reviews are ready or published.</p></div>",
+        "options": {
+          "appendAttribution": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "PartsPilot event": {
+      "main": [
+        [
+          {
+            "node": "Token matches?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Token matches?": {
+      "main": [
+        [
+          {
+            "node": "Which event?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Which event?": {
+      "main": [
+        [
+          {
+            "node": "Email reviewer: ready to approve",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email reviewer: review failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email student: results published",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email reviewer: test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}

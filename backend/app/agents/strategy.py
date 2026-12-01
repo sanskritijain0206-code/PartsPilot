@@ -227,7 +227,8 @@ def diagnose(result: ExecutionResult, attempt: Attempt, attempt_no: int, root: P
         return Diagnosis("env_failure", f"The process ran out of memory ({settings.SANDBOX_MAX_MEMORY} limit).")
 
     if result.timed_out:
-        if attempt_no < max_attempts and (attempt.timeout or settings.DOCKER_TIMEOUT_SECONDS) < 300:
+        already_retried = attempt.description.endswith("(retry with a longer timeout)")
+        if not already_retried and attempt_no < max_attempts and (attempt.timeout or settings.DOCKER_TIMEOUT_SECONDS) < 300:
             longer = Attempt(attempt.name, f"{attempt.description} (retry with a longer timeout)", attempt.image,
                              attempt.command, attempt.setup_command, attempt.env,
                              timeout=min(300, (attempt.timeout or settings.DOCKER_TIMEOUT_SECONDS) * 2),

@@ -192,7 +192,8 @@ def test_timeout_retries_once_with_longer_limit(tmp_path):
     attempt = Attempt("compile", "Compile", "img", "x", timeout=60)
     diag = diagnose(_result(exit_code=124, timed_out=True, is_env_failure=True), attempt, 1, tmp_path, "BUILD", "python")
     assert diag.outcome == "retry" and diag.next_attempt.timeout == 120
-    final = diagnose(_result(exit_code=124, timed_out=True, is_env_failure=True), diag.next_attempt, 3, tmp_path,
+    # Only one longer retry (proposal: retry once, then report), even if more attempts are allowed
+    final = diagnose(_result(exit_code=124, timed_out=True, is_env_failure=True), diag.next_attempt, 2, tmp_path,
                      "BUILD", "python")
     assert final.outcome == "project_failure"
 
@@ -271,3 +272,30 @@ def test_non_english_readme_claims_are_extracted():
     claims = claim_tools.heuristic_extract_claims(readme)
     assert [c.kind for c in claims] == ["feature", "feature"]
     assert "exportar_pdf" in claims[1].terms
+
+
+def test_busy_model_retries_then_falls_back(monkeypatch):
+    from app.agents import llm as llm_mod
+    from app.agents.llm import LLMClient
+
+    monkeypatch.setattr(llm_mod.time, "sleep", lambda s: None)
+    monkeypatch.setattr(llm_mod.settings, "LLM_FALLBACK_MODEL", "backup-model")
+    calls = []
+
+    class Busy:
+        class models:
+            @staticmethod
+            def generate_content(model, contents, config):
+                calls.append(model)
+                if model != "backup-model":
+                    raise RuntimeError("503 UNAVAILABLE. This model is currently experiencing high demand.")
+                class R:
+                    text = '{"ok": true}'
+                return R()
+
+    llm = LLMClient(max_calls=5)
+    llm._client, llm._types = Busy(), __import__("google.genai", fromlist=["types"]).types
+    llm.model = "main-model"
+    assert llm.generate_json("sys", "prompt") == {"ok": True}
+    assert calls == ["main-model", "main-model", "backup-model"]
+    assert llm.model == "backup-model" and "backup-model" in llm.mode

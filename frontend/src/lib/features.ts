@@ -7,6 +7,7 @@ import {
   ListChecks,
   Radar,
   ScanSearch,
+  Send,
   ShieldCheck,
   Sparkles,
   Wrench,
@@ -34,6 +35,7 @@ export const STEPS: Record<string, StepStyle> = {
   VERIFY: { label: "Verify claims", icon: ShieldCheck, neon: "yellow" },
   BOM: { label: "BOM vs code", icon: Cpu, neon: "purple" },
   DRAFT: { label: "Draft", icon: Sparkles, neon: "blue" },
+  NOTIFY: { label: "n8n", icon: Send, neon: "cyan" },
 };
 
 export const PIPELINE_ORDER = ["CLONE", "INVENTORY", "PLAN", "CLAIMS", "BUILD", "TEST", "VERIFY", "BOM", "DRAFT"];

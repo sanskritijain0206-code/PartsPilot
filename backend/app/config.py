@@ -42,12 +42,19 @@ class Settings(BaseSettings):
     # LLM provider: "gemini" uses Google Gemini, "mock" uses built-in heuristics (no API key needed)
     LLM_PROVIDER: str = "gemini"
     LLM_MODEL: str = "gemini-3.8-flash"
+    # Used automatically when LLM_MODEL is overloaded (HTTP 503/429)
+    LLM_FALLBACK_MODEL: Optional[str] = "gemini-3.5-flash-lite"
     GEMINI_API_KEY: Optional[str] = None
     LLM_TIMEOUT_SECONDS: int = 60
     LLM_MAX_CALLS_PER_REVIEW: int = 30
 
     # GitHub integration (used only to post approved issues; never committed)
     GITHUB_TOKEN: Optional[str] = None
+
+    # n8n integration (intake + notifications). Leave N8N_WEBHOOK_URL empty to turn notifications off.
+    N8N_WEBHOOK_URL: Optional[str] = None
+    N8N_WEBHOOK_TOKEN: Optional[str] = None
+    APP_BASE_URL: str = "http://localhost:8000"
 
     # Agent behaviour
     AGENT_ENABLED: bool = True
@@ -72,6 +79,10 @@ class Settings(BaseSettings):
     @property
     def llm_enabled(self) -> bool:
         return self.LLM_PROVIDER.lower() == "gemini" and bool(self.GEMINI_API_KEY)
+
+    @property
+    def n8n_enabled(self) -> bool:
+        return bool(self.N8N_WEBHOOK_URL)
 
     @property
     def github_enabled(self) -> bool:
