@@ -1,51 +1,74 @@
-.PHONY: help install test test-security docker-build-runners docker-clean-sandboxes run-backend run-frontend migrate clean
+.PHONY: help setup install install-backend install-frontend docker-build-runners migrate dev run-backend run-frontend build-frontend start test test-security test-e2e docker-clean-sandboxes clean
 
-PYTHON_VENV = .venv/bin/python
-ALEMBIC = .venv/bin/alembic
-UVICORN = .venv/bin/uvicorn
-PYTEST = .venv/bin/pytest
+VENV    = backend/.venv
+PY      = $(abspath $(VENV))/bin/python
+PIP     = $(abspath $(VENV))/bin/pip
 
 help:
-	@echo "PartsPilot Development Commands:"
-	@echo "  make install                 Install backend dependencies into virtualenv"
-	@echo "  make test                    Run all backend and sandbox tests"
-	@echo "  make test-security           Run sandbox Docker security containment tests"
-	@echo "  make docker-build-runners    Build all 3 hardened Docker runner images"
-	@echo "  make docker-clean-sandboxes  Purge dangling sandbox containers and volumes"
-	@echo "  make migrate                 Run database schema migrations"
-	@echo "  make run-backend             Start the FastAPI development server"
-	@echo "  make clean                   Remove build artifacts and cache directories"
+	@echo "PartsPilot commands:"
+	@echo "  make setup                  First-time setup: .env file, backend + frontend dependencies, database"
+	@echo "  make docker-build-runners   Build the 3 sandbox Docker images (Docker Desktop must be running)"
+	@echo "  make dev                    Run backend (:8000) and frontend (:5173) together for development"
+	@echo "  make start                  Build the frontend and serve everything from http://localhost:8000"
+	@echo "  make test                   Run the backend test suite"
+	@echo "  make test-security          Run only the Docker sandbox security tests"
+	@echo "  make test-e2e               Run the browser click-through test (server must be running on :8000)"
+	@echo "  make migrate                Apply database migrations"
+	@echo "  make docker-clean-sandboxes Remove leftover sandbox containers/volumes"
+	@echo "  make clean                  Remove caches and build output"
 
-install:
-	cd backend && python3 -m venv .venv && source .venv/bin/activate && pip install --upgrade pip && pip install -r requirements.txt
+setup:
+	@test -f .env || (cp .env.example .env && echo "Created .env - add your SECRET_KEY and GEMINI_API_KEY")
+	$(MAKE) install migrate
 
-test:
-	cd backend && $(PYTEST) -v
+install: install-backend install-frontend
 
-test-security:
-	cd backend && $(PYTEST) -v tests/test_sandbox_security.py
+install-backend:
+	cd backend && python3 -m venv .venv
+	$(PIP) install --upgrade pip
+	$(PIP) install -r backend/requirements.txt
 
-docker-build-runners:
-	@echo "Building Python runner image..."
-	docker build -t partspilot-runner-python:latest sandboxes/python-runner
-	@echo "Building Node runner image..."
-	docker build -t partspilot-runner-node:latest sandboxes/node-runner
-	@echo "Building Embedded runner image..."
-	docker build -t partspilot-runner-embedded:latest sandboxes/embedded-runner
-
-docker-clean-sandboxes:
-	@echo "Cleaning dangling sandbox volumes..."
-	docker volume prune --filter "label=partspilot=sandbox" -f
-	@echo "Cleaning exited containers..."
-	docker container prune -f
+install-frontend:
+	cd frontend && npm install
 
 migrate:
-	cd backend && $(ALEMBIC) upgrade head
+	cd backend && $(PY) -m alembic upgrade head
 
-run-backend:
-	cd backend && $(UVICORN) app.main:app --host 0.0.0.0 --port 8000 --reload
+docker-build-runners:
+	docker build -t partspilot-runner-python:latest sandboxes/python-runner
+	docker build -t partspilot-runner-node:latest sandboxes/node-runner
+	docker build -t partspilot-runner-embedded:latest sandboxes/embedded-runner
+
+run-backend: migrate
+	cd backend && $(PY) -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+
+run-frontend:
+	cd frontend && npm run dev
+
+dev:
+	@echo "Backend: http://localhost:8000/docs   Frontend: http://localhost:5173   (Ctrl+C stops both)"
+	@trap 'kill 0' INT TERM; $(MAKE) run-backend & $(MAKE) run-frontend & wait
+
+build-frontend:
+	cd frontend && npm run build
+
+start: build-frontend migrate
+	cd backend && $(PY) -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+test:
+	cd backend && $(PY) -m pytest -v
+
+test-security:
+	cd backend && $(PY) -m pytest -v tests/test_sandbox_security.py
+
+test-e2e:
+	$(PY) e2e/ui_smoke_test.py
+
+docker-clean-sandboxes:
+	docker volume prune --filter "label=partspilot=sandbox" -f
+	docker container prune -f
 
 clean:
-	find . -type d -name "__pycache__" -exec rm -rf {} +
-	find . -type d -name ".pytest_cache" -exec rm -rf {} +
-	find . -type f -name "*.pyc" -delete
+	find . -type d -name "__pycache__" -prune -exec rm -rf {} +
+	find . -type d -name ".pytest_cache" -prune -exec rm -rf {} +
+	rm -rf frontend/dist backend/sandbox_runs

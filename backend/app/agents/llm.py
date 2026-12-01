@@ -27,6 +27,7 @@ class LLMClient:
         self.max_calls = max_calls if max_calls is not None else settings.LLM_MAX_CALLS_PER_REVIEW
         self.calls = 0
         self.failures = 0
+        self.successes = 0
         self.last_error: Optional[str] = None
         self._lock = threading.Lock()
         self._client = None
@@ -51,7 +52,13 @@ class LLMClient:
 
     @property
     def mode(self) -> str:
-        return f"gemini ({settings.LLM_MODEL})" if self._client is not None else "heuristic (no LLM key)"
+        if self._client is None:
+            return "heuristic (no LLM key)"
+        if self.failures and self.successes == 0:
+            return f"heuristic (Gemini unavailable: {(self.last_error or 'error')[:120]})"
+        if self.failures:
+            return f"gemini ({settings.LLM_MODEL}), {self.failures} call(s) fell back to heuristics"
+        return f"gemini ({settings.LLM_MODEL})"
 
     def generate_json(self, system: str, prompt: str) -> Optional[Any]:
         """Asks the model for JSON. Returns the parsed object or None on any problem."""
@@ -69,6 +76,7 @@ class LLMClient:
                 ),
             )
             text = (response.text or "").strip()
+            self.successes += 1
             return parse_json_loose(text)
         except Exception as e:
             self.failures += 1

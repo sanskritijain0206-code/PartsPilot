@@ -10,9 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Install common testing harnesses pre-baked into image (so no network needed at runtime)
 RUN pip install --no-cache-dir \
-    pytest>=8.0.0 \
-    pytest-cov>=5.0.0 \
-    pytest-asyncio>=0.23.0 \
+    "pytest>=8.0.0" \
+    "pytest-cov>=5.0.0" \
+    "pytest-asyncio>=0.23.0" \
     unittest-xml-reporting \
     coverage
 

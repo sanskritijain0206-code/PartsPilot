@@ -216,3 +216,23 @@ def test_memory_hint_uses_past_decisions():
     hint = memory_hint({"title": "No automated tests", "category": "TEST"}, past)
     assert hint and "rejected 2" in hint
     assert memory_hint({"title": "Tests fail", "category": "BUILD"}, past) is None
+
+
+def test_llm_failure_falls_back_and_is_reported():
+    from app.agents.llm import LLMClient, parse_json_loose
+
+    class Boom:
+        class models:
+            @staticmethod
+            def generate_content(**kwargs):
+                raise RuntimeError("401 API key not valid")
+
+    llm = LLMClient(max_calls=5)
+    llm._client, llm._types = Boom(), __import__("google.genai", fromlist=["types"]).types
+    assert llm.generate_json("sys", "prompt") is None
+    assert not llm.available  # misconfigured key: stop calling the model
+    assert llm.mode.startswith("heuristic (Gemini unavailable")
+    # Claims still get extracted heuristically
+    claims = claim_tools.llm_extract_claims(llm, README) or claim_tools.heuristic_extract_claims(README)
+    assert claims
+    assert parse_json_loose('```json\n{"a": 1}\n```') == {"a": 1}
