@@ -87,12 +87,16 @@ n8n:
 	@echo "n8n is starting at http://localhost:5678 (first visit: create the n8n owner account)"
 
 n8n-setup:
+	$(N8N_COMPOSE) up -d --force-recreate
+	@echo "Waiting for n8n to start..."
+	@sleep 15
 	$(N8N_COMPOSE) exec n8n sh /partspilot/setup.sh
 	$(N8N_COMPOSE) restart n8n
 	@echo "Done. Student form: http://localhost:5678/form/partspilot-submit"
 
+# Recreate the container so it picks up changes in .env
 n8n-restart:
-	$(N8N_COMPOSE) restart n8n
+	$(N8N_COMPOSE) up -d --force-recreate
 
 n8n-stop:
 	$(N8N_COMPOSE) down
