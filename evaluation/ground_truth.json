@@ -1,0 +1,141 @@
+{
+  "_help": "One entry per repository. 'expected_findings' are the problems a careful human reviewer would report; each is matched when ALL its keywords appear in a finding's title or description (case-insensitive). 'allowed_findings' are acceptable extra findings that count as neither correct nor wrong. Add real submissions with repo = https://github.com/owner/repo and fill human_verdict / human_minutes from your own review.",
+  "repos": [
+    {
+      "repo": "sample://good_python_project",
+      "case": "normal",
+      "human_verdict": "PASS",
+      "expected_build": "SUCCESS",
+      "expected_test": "PASSED",
+      "expected_findings": [],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://failing_build_project",
+      "case": "failure",
+      "human_verdict": "FAIL",
+      "expected_build": "FAILED",
+      "expected_test": "SKIPPED",
+      "expected_findings": [
+        {"id": "build-fails", "keywords": ["does not build"]},
+        {"id": "no-readme", "keywords": ["README is missing"]}
+      ],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://failing_test_project",
+      "case": "failure",
+      "human_verdict": "FAIL",
+      "expected_build": "SUCCESS",
+      "expected_test": "FAILED",
+      "expected_findings": [
+        {"id": "tests-fail", "keywords": ["Tests fail"]},
+        {"id": "no-readme", "keywords": ["README is missing"]}
+      ],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://readme_claims_project",
+      "case": "normal",
+      "human_verdict": "FAIL",
+      "expected_build": "SUCCESS",
+      "expected_test": "PASSED",
+      "expected_findings": [
+        {"id": "claim-export-csv", "keywords": ["export_csv"]},
+        {"id": "claim-plot-history", "keywords": ["plot_history"]},
+        {"id": "missing-requirements", "keywords": ["requirements.txt"]}
+      ],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://bad_bom_arduino_project",
+      "case": "normal",
+      "human_verdict": "FAIL",
+      "expected_build": "SUCCESS",
+      "expected_test": "NO_TESTS",
+      "expected_findings": [
+        {"id": "bmp280-unused", "keywords": ["BOM part not used", "BMP280"]},
+        {"id": "servo-not-in-bom", "keywords": ["missing from the BOM", "Servo"]},
+        {"id": "pin-mismatch", "keywords": ["Pin mismatch", "9", "5"]},
+        {"id": "claim-pressure", "keywords": ["barometric pressure"]}
+      ],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://undeclared_dependency_project",
+      "case": "failure",
+      "human_verdict": "FAIL",
+      "expected_build": "SUCCESS",
+      "expected_test": "FAILED",
+      "expected_findings": [
+        {"id": "undeclared-requests", "keywords": ["requests", "declares no dependencies"]}
+      ],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://no_tests_project",
+      "case": "edge",
+      "human_verdict": "CONDITIONAL_PASS",
+      "expected_build": "SUCCESS",
+      "expected_test": "NO_TESTS",
+      "expected_findings": [
+        {"id": "no-tests", "keywords": ["No automated tests"]}
+      ],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://node_project",
+      "case": "normal",
+      "human_verdict": "PASS",
+      "expected_build": "SUCCESS",
+      "expected_test": "PASSED",
+      "expected_findings": [],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://arduino_sketch_no_bom",
+      "case": "edge",
+      "human_verdict": "FAIL",
+      "expected_build": "SUCCESS",
+      "expected_test": "NO_TESTS",
+      "expected_findings": [
+        {"id": "no-bom", "keywords": ["Bill of materials", "missing"]},
+        {"id": "hcsr04-unused", "keywords": ["HC-SR04"]}
+      ],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://hanging_test_project",
+      "case": "failure",
+      "human_verdict": "FAIL",
+      "expected_build": "SUCCESS",
+      "expected_test": "FAILED",
+      "expected_findings": [
+        {"id": "hangs", "keywords": ["time limit"]}
+      ],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://non_english_readme_project",
+      "case": "edge",
+      "human_verdict": "CONDITIONAL_PASS",
+      "expected_build": "SUCCESS",
+      "expected_test": "PASSED",
+      "expected_findings": [
+        {"id": "claim-exportar-pdf", "keywords": ["exportar_pdf"]}
+      ],
+      "allowed_findings": []
+    },
+    {
+      "repo": "sample://unreadable_bom_project",
+      "case": "failure",
+      "human_verdict": "CONDITIONAL_PASS",
+      "expected_build": "SUCCESS",
+      "expected_test": "NO_TESTS",
+      "expected_findings": [
+        {"id": "bom-unreadable", "keywords": ["BOM file can't be read"]}
+      ],
+      "allowed_findings": []
+    }
+  ]
+}

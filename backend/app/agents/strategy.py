@@ -150,6 +150,36 @@ def test_attempts(project_type: str, root: Path, detection: Dict) -> List[Attemp
     return []
 
 
+# Arduino sketches don't declare libraries, so the agent maps a missing header to the library that provides it
+ARDUINO_LIBRARIES = {
+    "DHT.h": ["DHT sensor library", "Adafruit Unified Sensor"],
+    "Servo.h": ["Servo"],
+    "Adafruit_BMP280.h": ["Adafruit BMP280 Library", "Adafruit Unified Sensor"],
+    "Adafruit_BME280.h": ["Adafruit BME280 Library", "Adafruit Unified Sensor"],
+    "Adafruit_SSD1306.h": ["Adafruit SSD1306", "Adafruit GFX Library"],
+    "Adafruit_GFX.h": ["Adafruit GFX Library"],
+    "Adafruit_NeoPixel.h": ["Adafruit NeoPixel"],
+    "LiquidCrystal_I2C.h": ["LiquidCrystal I2C"],
+    "LiquidCrystal.h": ["LiquidCrystal"],
+    "NewPing.h": ["NewPing"],
+    "MFRC522.h": ["MFRC522"],
+    "IRremote.h": ["IRremote"],
+    "IRremote.hpp": ["IRremote"],
+    "OneWire.h": ["OneWire"],
+    "DallasTemperature.h": ["DallasTemperature", "OneWire"],
+    "RTClib.h": ["RTClib"],
+    "TinyGPS++.h": ["TinyGPSPlus"],
+    "HX711.h": ["HX711"],
+    "FastLED.h": ["FastLED"],
+    "AccelStepper.h": ["AccelStepper"],
+    "Stepper.h": ["Stepper"],
+    "MPU6050.h": ["MPU6050"],
+    "RF24.h": ["RF24"],
+    "LoRa.h": ["LoRa"],
+    "U8g2lib.h": ["U8g2"],
+}
+MISSING_HEADER_RE = re.compile(r"fatal error: ([\w./+-]+\.h(?:pp)?): No such file or directory")
+
 MISSING_MODULE_RE = re.compile(
     r"ModuleNotFoundError: No module named '([\w.]+)'|ImportError: cannot import name|Cannot find module '([^']+)'"
     r"|Error: Cannot find package|ERR_MODULE_NOT_FOUND",
@@ -170,9 +200,10 @@ def diagnose(result: ExecutionResult, attempt: Attempt, attempt_no: int, root: P
     output = f"{result.stdout}\n{result.stderr}"
     max_attempts = settings.MAX_STEP_RETRIES + 1
 
+    # unittest finding nothing: exit code 0 on older Pythons, 5 ("NO TESTS RAN") on Python 3.12+
+    if attempt.name == "unittest" and re.search(r"Ran 0 tests|NO TESTS RAN", output) and not result.timed_out:
+        return Diagnosis("no_tests", "No tests were found by pytest or unittest.")
     if result.succeeded:
-        if attempt.name == "unittest" and re.search(r"Ran 0 tests", output):
-            return Diagnosis("no_tests", "No tests were found by pytest or unittest.")
         return Diagnosis("success", f"{attempt.description}: succeeded.")
 
     if "not found locally" in output or "Docker daemon is unavailable" in output or result.error_message in (
@@ -210,6 +241,24 @@ def diagnose(result: ExecutionResult, attempt: Attempt, attempt_no: int, root: P
         if alt and attempt_no < max_attempts:
             return Diagnosis("retry", "pytest collected no tests; trying unittest discovery instead.", alt)
         return Diagnosis("no_tests", "No tests were collected.")
+
+    header = MISSING_HEADER_RE.search(output)
+    if header and project_type == "arduino":
+        name = header.group(1).split("/")[-1]
+        libs = ARDUINO_LIBRARIES.get(name)
+        already = attempt.setup_command or ""
+        if libs and attempt_no < max_attempts and "lib install" not in already and settings.SANDBOX_ALLOW_DEPENDENCY_INSTALL:
+            quoted = " ".join(f'"{lib}"' for lib in libs)
+            setup = (f"{already} && " if already else "") + f"arduino-cli lib update-index && arduino-cli lib install {quoted}"
+            retry = Attempt(attempt.name, f"{attempt.description}, after installing the library for {name}",
+                            attempt.image, attempt.command, setup_command=setup, env=attempt.env,
+                            timeout=attempt.timeout, needs_deps=True)
+            return Diagnosis("retry", f"Missing header `{name}`: installing the Arduino library {quoted} and retrying.", retry)
+        return Diagnosis(
+            "project_failure",
+            f"The sketch includes `{name}`, but no library providing it could be installed. "
+            "Document the required libraries (or use PlatformIO with lib_deps).",
+        )
 
     missing = MISSING_MODULE_RE.search(output)
     if missing and not attempt.needs_deps:

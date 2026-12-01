@@ -447,6 +447,13 @@ def compare_bom_with_code(
             out.records.append(record)
             continue
 
+        if part is not None and part.kind == "board" and not usage.board_config:
+            # Without platformio.ini the board is chosen at compile time (arduino-cli --fqbn), so it can't be checked
+            matched_catalog_keys.add(part.key)
+            record["details"] = "Development board; no platformio.ini, so the target board can't be checked from the code."
+            out.records.append(record)
+            continue
+
         if part is not None:
             matched_catalog_keys.add(part.key)
             hits = _code_signature_hits(root, part, usage)

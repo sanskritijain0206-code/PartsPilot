@@ -86,8 +86,8 @@ flowchart TD
 | Sandbox | Docker SDK: `network_mode=none`, read-only rootfs, non-root, caps dropped, CPU/RAM/PID limits |
 | Build/test runners | pip/pytest, npm, PlatformIO, arduino-cli (images in `sandboxes/`) |
 | GitHub | PyGithub (issues + review note) |
-| Frontend | React 19, TypeScript, Vite, Tailwind CSS, React Router |
-| Tests | pytest (77 backend tests), Playwright end-to-end UI test |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS, React Router ("Midnight Blue + Neon" theme in `src/theme.css`) |
+| Tests | pytest (80 backend tests), Playwright end-to-end UI test, evaluation harness over 12 labelled repos |
 
 ---
 
@@ -117,7 +117,11 @@ make setup
 # 4. Build the sandbox images (once; needs Docker Desktop running)
 make docker-build-runners
 
-# 5. Run it
+# 5. (Optional) check your keys - nothing is posted
+make check-gemini
+make check-github REPO=your-name/your-test-repo
+
+# 6. Run it
 make start         # builds the UI and serves everything at http://localhost:8000
 # or, while developing:
 make dev           # backend on :8000 (API docs at /docs) + hot-reloading UI on :5173
@@ -184,7 +188,8 @@ Interactive docs: `http://localhost:8000/docs`. Main endpoints (all except `/hea
 ## 6. Testing
 
 ```bash
-make test            # 77 backend tests (Docker tests are skipped if Docker isn't running)
+make test            # 80 backend tests (Docker tests are skipped if Docker isn't running)
+make evaluate        # score the agent on 12 labelled repositories (see evaluation/README.md)
 make test-security   # sandbox containment tests only
 make test-e2e        # browser click-through (needs: pip install playwright && python -m playwright install chromium,
                      #  and the app running with `make start`)
@@ -199,18 +204,29 @@ make test-e2e        # browser click-through (needs: pip install playwright && p
 | `test_sandbox_security.py` | Non-root, read-only filesystem, no network, resource limits (real Docker) |
 | `e2e/ui_smoke_test.py` | Every button and flow in the UI, in a real browser |
 
-### Results on the seeded-fault samples
+### Evaluation (proposal section 9)
 
-| Sample | Seeded fault | PartsPilot result |
+`make evaluate` runs the agent on the 12 labelled repositories in `evaluation/ground_truth.json`
+(normal, edge and failure cases) and reports precision, recall, verdict agreement, evidence-backed
+share, build/test diagnosis accuracy and review time. See [`evaluation/README.md`](evaluation/README.md).
+
+| Sample | Seeded fault | Expected result |
 |---|---|---|
-| `good_python_project` | none | Build ✓, tests ✓, 2/2 README claims supported → **Pass**, 0 findings |
-| `failing_build_project` | syntax error | Build failed (`SyntaxError` quoted as evidence), tests skipped → **Fail** |
-| `failing_test_project` | failing assertion | Tests failed (failing test named in evidence) → **Fail** |
-| `readme_claims_project` | README claims `export_csv`, `plot_history`, `requirements.txt` that don't exist | 3 verified README findings; real feature correctly marked supported |
-| `bad_bom_arduino_project` | BMP280 unused, Servo not in BOM, PWM pin 9 vs 5 | All 3 BOM mismatches found and verified; resistor correctly ignored |
+| `good_python_project`, `node_project` | none | Pass, no findings |
+| `failing_build_project` | syntax error | Build fails → Fail |
+| `failing_test_project` | failing assertion | Tests fail → Fail |
+| `readme_claims_project` | README claims code/files that don't exist | 3 verified README findings |
+| `undeclared_dependency_project` | imports `requests` without declaring it | Retry diagnosis → "declares no dependencies" |
+| `no_tests_project` | no tests | pytest → unittest fallback → "No automated tests" |
+| `hanging_test_project` | test never finishes | Timeout, longer retry, then reported |
+| `non_english_readme_project` | Spanish README with a false claim | Claim still extracted and checked |
+| `bad_bom_arduino_project` | BMP280 unused, Servo not in BOM, pin 9 vs 5 | All 3 BOM mismatches |
+| `arduino_sketch_no_bom` | no BOM, README lists an unused HC-SR04; needs `DHT.h` | Missing-library retry, BOM missing, HC-SR04 unused |
+| `unreadable_bom_project` | corrupted BOM file | Clear "BOM can't be read" finding, no crash |
 
-The full evaluation plan from the proposal (precision/recall against a human reviewer on 10–15 repositories,
-verdict agreement, review time with/without the agent) uses these samples plus real submissions.
+A first run in heuristic mode (no Gemini key, firmware images unavailable on that machine) scored 94% precision,
+94% recall and 100% evidence-backed findings. Its one miss (Python 3.12's unittest reporting "NO TESTS RAN") has
+since been fixed. Run `make evaluate` on your own machine for the final numbers.
 
 ---
 

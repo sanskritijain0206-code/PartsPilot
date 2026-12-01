@@ -61,6 +61,13 @@ def list_samples() -> List[Dict[str, str]]:
         "failing_test_project": "Python project whose unit test fails.",
         "bad_bom_arduino_project": "PlatformIO robot with BOM and README mismatches.",
         "readme_claims_project": "Python project whose README claims features the code lacks.",
+        "undeclared_dependency_project": "Imports a library it never declares as a dependency.",
+        "no_tests_project": "Working code, but no automated tests at all.",
+        "node_project": "Small JavaScript package with passing tests.",
+        "arduino_sketch_no_bom": "Arduino sketch with no BOM file; parts only listed in the README.",
+        "hanging_test_project": "A test that never finishes (timeout handling).",
+        "non_english_readme_project": "README written in Spanish, with one false claim.",
+        "unreadable_bom_project": "Firmware whose BOM file is corrupted.",
     }
     root = samples_dir()
     items = []

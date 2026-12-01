@@ -74,7 +74,8 @@ def extract_terms(text: str, limit: int = 5) -> List[str]:
     for part in re.findall(r"\b([A-Z]{2,}[0-9]*[A-Z0-9-]*|[A-Za-z]+[0-9]{2,}[A-Za-z0-9-]*)\b", text):
         if part.upper() not in {"README", "API", "USB", "LED", "CSV", "PDF", "JSON", "HTTP", "HTTPS"}:
             terms.append(part)
-    words = [w for w in re.findall(r"[A-Za-z][A-Za-z-]{3,}", text) if w.lower() not in STOPWORDS]
+    # Unicode-aware so accented words ("círculo") stay whole
+    words = [w for w in re.findall(r"[^\W\d_][^\W\d_-]{3,}", text) if w.lower() not in STOPWORDS]
     words.sort(key=lambda w: -len(w))
     terms.extend(words)
     seen, out = set(), []
@@ -120,6 +121,22 @@ def heuristic_extract_claims(readme: str, max_claims: int = 20) -> List[Claim]:
             claims.append(Claim(id="", text=text, kind="hardware", terms=extract_terms(text, 3)))
         elif is_bullet and not section:
             claims.append(Claim(id="", text=text, kind="feature", terms=extract_terms(text)))
+
+    # Fallback for READMEs whose headings aren't in English (or have no headings we recognise):
+    # treat bullet points outside setup/hardware sections as feature claims, so they still get checked.
+    if not any(c.kind == "feature" for c in claims):
+        section = ""
+        for raw in readme.splitlines():
+            heading = re.match(r"^\s{0,3}#{1,6}\s+(.*)", raw)
+            if heading:
+                section = heading.group(1)
+                continue
+            if re.match(r"^\s*([-*+]|\d+[.)])\s+\S", raw) and not (
+                SETUP_HEADINGS.search(section) or HARDWARE_HEADINGS.search(section)
+            ):
+                text = _clean(raw)
+                if len(text) >= 8:
+                    claims.append(Claim(id="", text=text, kind="feature", terms=extract_terms(text)))
 
     # Deduplicate and number
     unique: List[Claim] = []

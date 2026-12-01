@@ -174,6 +174,9 @@ def test_no_tests_collected_falls_back_to_unittest(tmp_path):
     assert diag.outcome == "retry" and diag.next_attempt.name == "unittest"
     final = diagnose(_result(exit_code=0, stderr="Ran 0 tests in 0.000s\n\nOK"), diag.next_attempt, 2, tmp_path, "TEST", "python")
     assert final.outcome == "no_tests"
+    py312 = diagnose(_result(exit_code=5, stderr="Ran 0 tests in 0.000s\n\nNO TESTS RAN"), diag.next_attempt, 2, tmp_path,
+                     "TEST", "python")
+    assert py312.outcome == "no_tests"
 
 
 def test_environment_failures_are_not_blamed_on_project(tmp_path):
@@ -236,3 +239,35 @@ def test_llm_failure_falls_back_and_is_reported():
     claims = claim_tools.llm_extract_claims(llm, README) or claim_tools.heuristic_extract_claims(README)
     assert claims
     assert parse_json_loose('```json\n{"a": 1}\n```') == {"a": 1}
+
+
+def test_arduino_missing_library_is_installed_and_retried(tmp_path):
+    attempt = Attempt("arduino-compile", "Compile sketch", "img", "arduino-cli compile --fqbn arduino:avr:uno sketch",
+                      setup_command="arduino-cli core install arduino:avr")
+    out = "sketch.ino:1:10: fatal error: DHT.h: No such file or directory"
+    diag = diagnose(_result(stdout=out), attempt, 1, tmp_path, "BUILD", "arduino")
+    assert diag.outcome == "retry"
+    assert 'arduino-cli lib install "DHT sensor library"' in diag.next_attempt.setup_command
+    assert diag.next_attempt.setup_command.startswith("arduino-cli core install")
+    # Still missing after installing -> report it, don't loop
+    again = diagnose(_result(stdout=out), diag.next_attempt, 2, tmp_path, "BUILD", "arduino")
+    assert again.outcome == "project_failure"
+    unknown = diagnose(_result(stdout="fatal error: MyPrivateLib.h: No such file or directory"), attempt, 1, tmp_path,
+                       "BUILD", "arduino")
+    assert unknown.outcome == "project_failure" and "MyPrivateLib.h" in unknown.reason
+
+
+def test_board_without_platformio_is_not_flagged():
+    items = bom_tools.readme_bom("## Components\n- 1x Arduino Uno\n- 1x DHT22 sensor\n")
+    root = SAMPLES / "arduino_sketch_no_bom"
+    usage = bom_tools.analyze_code_usage(root)
+    result = bom_tools.compare_bom_with_code(root, items, usage)
+    assert not any("Arduino Uno" in f["title"] for f in result.findings)
+    assert any(r["component_name"] == "DHT22 sensor" and r["detected_in_code"] for r in result.records)
+
+
+def test_non_english_readme_claims_are_extracted():
+    readme = (SAMPLES / "non_english_readme_project" / "README.md").read_text(encoding="utf-8")
+    claims = claim_tools.heuristic_extract_claims(readme)
+    assert [c.kind for c in claims] == ["feature", "feature"]
+    assert "exportar_pdf" in claims[1].terms

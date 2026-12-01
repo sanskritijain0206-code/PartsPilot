@@ -1,3 +1,4 @@
+.PHONY: evaluate check-gemini check-github
 .PHONY: help setup install install-backend install-frontend docker-build-runners migrate dev run-backend run-frontend build-frontend start test test-security test-e2e docker-clean-sandboxes clean
 
 VENV    = backend/.venv
@@ -13,6 +14,9 @@ help:
 	@echo "  make test                   Run the backend test suite"
 	@echo "  make test-security          Run only the Docker sandbox security tests"
 	@echo "  make test-e2e               Run the browser click-through test (server must be running on :8000)"
+	@echo "  make evaluate               Run the agent on all labelled repos and score it (precision, recall, ...)"
+	@echo "  make check-gemini           Check that your Gemini key and model work"
+	@echo "  make check-github REPO=o/r  Check that your GitHub token can open issues (posts nothing)"
 	@echo "  make migrate                Apply database migrations"
 	@echo "  make docker-clean-sandboxes Remove leftover sandbox containers/volumes"
 	@echo "  make clean                  Remove caches and build output"
@@ -63,6 +67,15 @@ test-security:
 
 test-e2e:
 	$(PY) e2e/ui_smoke_test.py
+
+evaluate:
+	$(PY) evaluation/run_evaluation.py $(ARGS)
+
+check-gemini:
+	$(PY) scripts/check_gemini.py
+
+check-github:
+	$(PY) scripts/check_github.py $(REPO)
 
 docker-clean-sandboxes:
 	docker volume prune --filter "label=partspilot=sandbox" -f
