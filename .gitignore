@@ -50,3 +50,4 @@ yarn-error.log*
 
 # Demo recording output
 e2e/demo_video/
+e2e/demo_video_full/

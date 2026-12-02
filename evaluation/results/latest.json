@@ -1,6 +1,6 @@
 {
   "meta": {
-    "when": "2026-12-01 15:20 UTC",
+    "when": "2026-12-02 07:11 UTC",
     "llm_mode": "heuristic (no LLM key)",
     "timeout": 60
   },
@@ -17,7 +17,7 @@
     "verified_share": 1.0,
     "diagnosis_accuracy": 1.0,
     "repos_with_environment_problems": 0,
-    "mean_seconds_per_repo": 49.3,
+    "mean_seconds_per_repo": 22.0,
     "mean_human_minutes": null
   },
   "repos": [
@@ -44,7 +44,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 4.0,
+      "seconds": 3.7,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     },
@@ -71,7 +71,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 0.6,
+      "seconds": 0.5,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     },
@@ -98,7 +98,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 1.4,
+      "seconds": 1.2,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     },
@@ -125,7 +125,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 1.5,
+      "seconds": 1.2,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     },
@@ -152,7 +152,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 52.4,
+      "seconds": 17.0,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     },
@@ -179,7 +179,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 1.4,
+      "seconds": 1.3,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     },
@@ -206,7 +206,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 2.0,
+      "seconds": 1.7,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     },
@@ -233,7 +233,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 1.3,
+      "seconds": 1.2,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     },
@@ -260,7 +260,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 54.6,
+      "seconds": 39.7,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     },
@@ -287,7 +287,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 422.2,
+      "seconds": 181.5,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     },
@@ -341,7 +341,7 @@
       "build_ok": true,
       "test_ok": true,
       "env_problem": false,
-      "seconds": 49.1,
+      "seconds": 14.1,
       "human_minutes": null,
       "llm_mode": "heuristic (no LLM key)"
     }
