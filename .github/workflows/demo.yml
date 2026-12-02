@@ -1,0 +1,57 @@
+name: Record demo GIF
+
+# Manually triggered: runs PartsPilot with real Docker sandboxes, records a review of the
+# bundled Arduino sample with Playwright and uploads docs/demo.gif as an artifact.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [e2e/record_demo.py, .github/workflows/demo.yml]
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: ci-only-not-a-real-secret
+      LLM_PROVIDER: mock
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Build sandbox images
+        run: |
+          docker build -q -t partspilot-runner-python:latest sandboxes/python-runner
+          docker build -q -t partspilot-runner-embedded:latest sandboxes/embedded-runner
+      - name: Install backend + Playwright
+        run: |
+          pip install -r backend/requirements.txt playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg
+      - name: Build frontend
+        working-directory: frontend
+        run: npm ci && npm run build
+      - name: Start PartsPilot
+        working-directory: backend
+        run: |
+          python -m alembic upgrade head
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > ../server.log 2>&1 &
+          for i in $(seq 30); do curl -sf http://127.0.0.1:8000/api/v1/health && break; sleep 1; done
+      - name: Record review
+        run: python e2e/record_demo.py
+      - name: Convert to GIF
+        run: |
+          mkdir -p docs
+          ffmpeg -y -i e2e/demo_video/*.webm -vf "fps=6,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/demo.gif
+          ls -lh docs/demo.gif
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo
+          path: |
+            docs/demo.gif
+            e2e/demo_video/*.webm
+      - if: always()
+        run: tail -50 server.log || true

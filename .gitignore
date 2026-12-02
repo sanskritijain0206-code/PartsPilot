@@ -47,3 +47,6 @@ yarn-error.log*
 .idea/
 *.swp
 *.swo
+
+# Demo recording output
+e2e/demo_video/
