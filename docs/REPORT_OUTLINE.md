@@ -1,5 +1,8 @@
 # Report outline (3–5 pages)
 
+> **Source code (put this on the report's first page):** https://github.com/sanskritijain0206-code/PartsPilot
+> The submission ZIP contains the same code (it is under 10 MB). If a ZIP is ever over 10 MB, submit the link alone.
+
 The course asks for a 3–5 page report covering problem, design, implementation, evaluation, ethics, limitations
 and member contributions. This outline lists the facts each section should cover; write the report in your own
 words and follow your course's academic-integrity policy on declaring AI assistance.

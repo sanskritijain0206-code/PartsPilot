@@ -4,6 +4,7 @@
 
 **Team:** Loop Lab · **Members:** Sanskriti Jain, Bikash Jha
 **Course:** Agentic AI (AI-IA) · **Instructors:** Venkata Gopal E, Mahfooz Ali
+**Source code:** https://github.com/sanskritijain0206-code/PartsPilot
 
 ---
 
