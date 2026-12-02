@@ -8,6 +8,9 @@ on:
     branches: [main]
     paths: [e2e/record_demo.py, .github/workflows/demo.yml]
 
+permissions:
+  contents: write
+
 jobs:
   record:
     runs-on: ubuntu-latest
@@ -47,11 +50,12 @@ jobs:
           mkdir -p docs
           ffmpeg -y -i e2e/demo_video/*.webm -vf "fps=6,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" docs/demo.gif
           ls -lh docs/demo.gif
-      - uses: actions/upload-artifact@v4
-        with:
-          name: demo
-          path: |
-            docs/demo.gif
-            e2e/demo_video/*.webm
+      - name: Commit the GIF
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/demo.gif
+          git diff --cached --quiet || git commit -m "docs: update demo GIF [skip ci]"
+          git push
       - if: always()
         run: tail -50 server.log || true
