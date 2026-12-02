@@ -1,5 +1,7 @@
 # PartsPilot
 
+[![Tests](https://github.com/sanskritijain0206-code/PartsPilot/actions/workflows/tests.yml/badge.svg)](https://github.com/sanskritijain0206-code/PartsPilot/actions/workflows/tests.yml)
+
 ### An agentic AI system that reviews hardware and software project submissions
 
 **Team:** Loop Lab · **Members:** Sanskriti Jain, Bikash Jha
