@@ -8,6 +8,10 @@
 **Course:** Agentic AI (AI-IA) · **Instructors:** Venkata Gopal E, Mahfooz Ali
 **Source code:** https://github.com/sanskritijain0206-code/PartsPilot
 
+![PartsPilot reviewing an Arduino project: the agent clones, builds the firmware in a Docker sandbox, then flags a pin mismatch, an unused BOM part and an unbacked README claim](docs/demo.gif)
+
+*PartsPilot reviewing the bundled Arduino sample: live agent progress, verified findings with evidence, and the reviewer approving them.*
+
 ---
 
 ## 0. Problem, users and measurable outcome
