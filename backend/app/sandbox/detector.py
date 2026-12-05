@@ -1,12 +1,45 @@
 import os
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 from app.schemas.sandbox import (
     ProjectType,
     BuildSystem,
     ProjectDetectionResponse,
 )
+
+
+# Folders that never hold the project's own build manifest
+_SKIP_DIRS = {"node_modules", ".git", ".pio", ".venv", "venv", "env", "__pycache__", "dist", "build", "vendor",
+              "third_party", "lib", "libs", "libraries", "examples", "example", "docs", "test", "tests", ".github"}
+_ROOT_MANIFESTS = ("platformio.ini", "package.json", "pyproject.toml", "requirements.txt", "setup.py")
+_MAX_DEPTH = 3
+
+
+def find_project_dir(repo_path: Path) -> Optional[Path]:
+    """
+    Many student repos keep the code in a subfolder (e.g. CODE/platformio.ini, firmware/, backend/).
+    If the repository root has no build manifest, return the shallowest subfolder that has one
+    (PlatformIO first, then Node, then Python). Returns None if the root has one or nothing is found.
+    """
+    if any((repo_path / m).is_file() for m in _ROOT_MANIFESTS):
+        return None
+    best: Optional[Tuple[int, int, str, Path]] = None
+    for dirpath, dirnames, filenames in os.walk(repo_path):
+        here = Path(dirpath)
+        depth = len(here.relative_to(repo_path).parts)
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d.lower() not in _SKIP_DIRS)
+        if depth >= _MAX_DEPTH:
+            dirnames[:] = []
+        if depth == 0:
+            continue
+        for rank, manifest in enumerate(_ROOT_MANIFESTS):
+            if manifest in filenames:
+                key = (depth, rank, here.as_posix(), here)
+                if best is None or key[:3] < best[:3]:
+                    best = key
+                break
+    return best[3] if best else None
 
 
 class BuildStrategyDetector:
@@ -30,6 +63,17 @@ class BuildStrategyDetector:
                 test_command=None,
                 details={"error": f"Path '{repo_path}' does not exist or is not a directory."},
             )
+
+        # Code kept in a subfolder (e.g. CODE/platformio.ini): detect there and remember the folder
+        sub = find_project_dir(repo_path)
+        if sub is not None:
+            inner = cls.detect(sub)
+            if inner.project_type != ProjectType.UNKNOWN:
+                rel = sub.relative_to(repo_path).as_posix()
+                return inner.model_copy(update={
+                    "manifest_files": [f"{rel}/{m}" for m in inner.manifest_files],
+                    "details": {**(inner.details or {}), "project_dir": rel},
+                })
 
         # Scan repository for characteristic files
         manifests: List[str] = []

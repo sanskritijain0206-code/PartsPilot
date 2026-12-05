@@ -127,6 +127,7 @@ def build_review_graph(ctx: ReviewContext):
             "test_files": tests,
             "manifests": detection.manifest_files,
             "build_system": detection.build_system.value,
+            "project_dir": (detection.details or {}).get("project_dir"),
         }
         findings = list(state.get("findings", []))
         if not readme:
@@ -152,6 +153,9 @@ def build_review_graph(ctx: ReviewContext):
                 "BOM_HARDWARE", "VERIFIED", "MEDIUM", evidence="No file named *bom*, parts list or components list.",
             ))
 
+        if inv["project_dir"]:
+            await ctx.emit("INVENTORY", f"Build configuration found in the subfolder {inv['project_dir']}/; "
+                           "the build and tests will run from there")
         langs_txt = ", ".join(f"{k} ({v})" for k, v in list(langs.items())[:4]) or "no source files recognised"
         await ctx.emit(
             "INVENTORY",
@@ -218,6 +222,9 @@ def build_review_graph(ctx: ReviewContext):
         """One plan-act-observe iteration for BUILD or TEST."""
         key = stage.lower()
         root = Path(state["repo_path"])
+        project_dir = (state.get("inventory") or {}).get("project_dir")
+        if project_dir and (root / project_dir).is_dir():
+            root = root / project_dir  # build/test from the folder that holds the build configuration
         project_type = state["inventory"]["project_type"]
         step_state = dict(state.get(key) or {})
         attempts_done: List[Dict[str, Any]] = list(step_state.get("attempts", []))

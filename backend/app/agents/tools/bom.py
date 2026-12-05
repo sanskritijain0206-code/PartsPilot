@@ -80,7 +80,9 @@ CATALOG: List[CatalogPart] = [
 PASSIVE_RE = re.compile(
     r"resistor|capacitor|breadboard|jumper|wire|cable|battery|chassis|wheel|screw|nut|bolt|header|pcb|"
     r"enclosure|case|switch|button|potentiometer|diode|transistor|led\b|leds\b|connector|holder|terminal|"
-    r"power supply|adapter|regulator|usb|standoff|tape|glue|solder|caster|bracket|mount|heatsink|fuse",
+    r"power supply|adapter|regulator|usb|standoff|tape|glue|solder|caster|bracket|mount|heatsink|fuse|"
+    r"magnets?\b|bearing|spring|washer|spacer|insert|shaft|knob|cap\b|gasket|o-ring|rubber|foam|felt|sticker|"
+    r"filament|3d[- ]?print|acrylic|hinge|velcro|zip tie|heat shrink",
     re.I,
 )
 GENERIC_LIBS = {"arduino.h", "wire.h", "spi.h", "softwareserial.h", "eeprom.h", "math.h", "stdio.h", "stdlib.h",
