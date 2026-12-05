@@ -81,6 +81,7 @@ def _attempt_to_dict(a: Attempt) -> Dict[str, Any]:
     return {
         "name": a.name, "description": a.description, "image": a.image, "command": a.command,
         "setup_command": a.setup_command, "env": a.env, "timeout": a.timeout, "needs_deps": a.needs_deps,
+        "setup_timeout": a.setup_timeout,
     }
 
 
@@ -280,6 +281,7 @@ def build_review_graph(ctx: ReviewContext):
             stage=stage,
             setup_command=next_attempt.setup_command,
             extra_env=next_attempt.env,
+            setup_timeout_seconds=next_attempt.setup_timeout,
         )
         await ctx.save_log(stage, result)
         diag = diagnose(result, next_attempt, n, root, stage, project_type)

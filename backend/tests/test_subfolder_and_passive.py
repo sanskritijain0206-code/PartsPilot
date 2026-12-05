@@ -38,3 +38,51 @@ def test_magnet_is_passive_but_magnetometer_is_not():
     assert bom.PASSIVE_RE.search("10x10x10 mm Neodymium Block Magnet")
     assert bom.PASSIVE_RE.search("3D Printed Knob")
     assert not bom.PASSIVE_RE.search("SmartElex MLX90393 Triple-Axis Magnetometer")
+
+
+# --- Arduino boards other than the Uno (e.g. bikash-sys/Air-Mouse: ESP32-C3, sketch in Code/air_mouse.ino) ---
+from app.agents.strategy import Attempt, build_attempts, detect_arduino_board, diagnose  # noqa: E402
+from app.schemas.sandbox import ExecutionResult  # noqa: E402
+
+
+def _esp32_repo(tmp_path: Path) -> Path:
+    (tmp_path / "Code").mkdir()
+    (tmp_path / "Code" / "air_mouse.ino").write_text(
+        "#include <Wire.h>\n#include <BleMouse.h>\n#include <MPU6050.h>\nBleMouse bleMouse;\nvoid setup(){}\nvoid loop(){}\n")
+    (tmp_path / "README.md").write_text("# ESP32-C3 Wireless Air Mouse\nUses an ESP32-C3 Super Mini and MPU6050.\n")
+    return tmp_path
+
+
+def test_esp32c3_sketch_compiles_for_the_right_board_with_libraries(tmp_path: Path):
+    root = _esp32_repo(tmp_path)
+    assert detect_arduino_board(root, root / "Code" / "air_mouse.ino")[1] == "esp32:esp32:esp32c3"
+    a = build_attempts("arduino", root, {"recommended_image": "img"})[0]
+    assert "--fqbn esp32:esp32:esp32c3" in a.command
+    # sketch folder "Code" doesn't match air_mouse.ino, so a correctly named copy is compiled
+    assert "/workspace/.pp_sketch/air_mouse" in a.command
+    assert "core install esp32:esp32" in a.setup_command
+    assert 'lib install "MPU6050"' in a.setup_command
+    assert "--git-url https://github.com/T-vK/ESP32-BLE-Mouse.git" in a.setup_command
+    assert a.setup_timeout and a.setup_timeout >= 600
+
+
+def test_uno_sketch_keeps_the_install_and_retry_behaviour():
+    root = Path(__file__).resolve().parents[2] / "sample_projects" / "arduino_sketch_no_bom"
+    a = build_attempts("arduino", root, {"recommended_image": "img"})[0]
+    assert "--fqbn arduino:avr:uno" in a.command
+    assert "lib install" not in (a.setup_command or "")
+
+
+def _res(**kw):
+    base = dict(stage="BUILD", command="x", exit_code=1)
+    base.update(kw)
+    return ExecutionResult(**base)
+
+
+def test_firmware_toolchain_problems_are_not_blamed_on_the_project(tmp_path: Path):
+    att = Attempt("arduino-compile", "Compile", "img", "arduino-cli compile x", setup_command="arduino-cli core install esp32:esp32",
+                  timeout=600)
+    setup_fail = diagnose(_res(setup_exit_code=1, stdout="Error downloading tool"), att, 1, tmp_path, "BUILD", "arduino")
+    assert setup_fail.outcome == "env_failure"
+    timed_out = diagnose(_res(timed_out=True, exit_code=-1), att, 1, tmp_path, "BUILD", "arduino")
+    assert timed_out.outcome == "env_failure"

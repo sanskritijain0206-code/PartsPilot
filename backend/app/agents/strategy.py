@@ -39,6 +39,7 @@ class Attempt:
     env: Dict[str, str] = field(default_factory=dict)
     timeout: Optional[int] = None
     needs_deps: bool = False
+    setup_timeout: Optional[int] = None
 
 
 @dataclass
@@ -110,18 +111,99 @@ def build_attempts(project_type: str, root: Path, detection: Dict) -> List[Attem
                         timeout=max(settings.DOCKER_TIMEOUT_SECONDS, 240), needs_deps=bool(setup))]
 
     if project_type == "arduino":
-        sketch = detection.get("details", {}).get("sketch")
-        fqbn = "arduino:avr:uno"
-        setup = "arduino-cli core update-index && arduino-cli core install arduino:avr" if allow_deps else None
-        sketch_dir = "."
-        sketches = list(root.rglob("*.ino"))
-        if sketches:
-            sketch_dir = sketches[0].parent.relative_to(root).as_posix() or "."
-        return [Attempt("arduino-compile", f"Install the Arduino AVR core, then compile {sketch or 'the sketch'} offline",
-                        image, f"arduino-cli compile --fqbn {fqbn} {sketch_dir}", setup_command=setup, env=ARDUINO_ENV,
-                        timeout=max(settings.DOCKER_TIMEOUT_SECONDS, 240), needs_deps=bool(setup))]
+        return [_arduino_attempt(root, image, allow_deps)]
 
     return []
+
+
+# --- Arduino: pick the target board, fix the sketch folder, pre-install known libraries -------------------
+ESP32_URL = "https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json"
+ESP8266_URL = "https://arduino.esp8266.com/stable/package_esp8266com_index.json"
+RP2040_URL = "https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json"
+
+# (pattern in code/README/BOM, board name, FQBN, core to install, extra board index URL). First match wins.
+ARDUINO_BOARDS = [
+    (r"esp32[\s_-]*c3", "ESP32-C3", "esp32:esp32:esp32c3", "esp32:esp32", ESP32_URL),
+    (r"esp32[\s_-]*s3", "ESP32-S3", "esp32:esp32:esp32s3", "esp32:esp32", ESP32_URL),
+    (r"esp32[\s_-]*s2", "ESP32-S2", "esp32:esp32:esp32s2", "esp32:esp32", ESP32_URL),
+    (r"\besp32\b|esp-wroom-32|\bblemouse\b|\bblekeyboard\b", "ESP32", "esp32:esp32:esp32", "esp32:esp32", ESP32_URL),
+    (r"esp8266|nodemcu|wemos\s*d1", "ESP8266", "esp8266:esp8266:nodemcuv2", "esp8266:esp8266", ESP8266_URL),
+    (r"rp2040|raspberry\s*pi\s*pico|\bpico\b", "Raspberry Pi Pico", "rp2040:rp2040:rpipico", "rp2040:rp2040", RP2040_URL),
+    (r"leonardo|pro\s*micro|atmega\s*32u4", "Arduino Leonardo", "arduino:avr:leonardo", "arduino:avr", None),
+    (r"arduino\s*mega|atmega\s*2560", "Arduino Mega", "arduino:avr:mega", "arduino:avr", None),
+    (r"arduino\s*nano\b(?!\s*every)", "Arduino Nano", "arduino:avr:nano", "arduino:avr", None),
+]
+DEFAULT_BOARD = ("Arduino Uno", "arduino:avr:uno", "arduino:avr", None)
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
+
+
+def detect_arduino_board(root: Path, sketch: Optional[Path]) -> tuple:
+    """Which board the project targets: the sketch first, then the README, then the BOM."""
+    texts = []
+    if sketch is not None:
+        texts.append(sketch.read_text(errors="ignore"))
+    for pattern in ("README*", "readme*", "*BOM*", "*bom*"):
+        for f in sorted(root.glob(pattern))[:2]:
+            if f.is_file():
+                texts.append(f.read_text(errors="ignore")[:20000])
+    combined = "\n".join(texts)
+    for regex, name, fqbn, core, url in ARDUINO_BOARDS:  # most specific board first
+        if re.search(regex, combined, re.I):
+            return name, fqbn, core, url
+    return DEFAULT_BOARD
+
+
+def _arduino_attempt(root: Path, image: str, allow_deps: bool) -> "Attempt":
+    sketches = sorted(root.rglob("*.ino"), key=lambda p: (len(p.parts), p.as_posix()))
+    sketch = sketches[0] if sketches else None
+    name, fqbn, core, url = detect_arduino_board(root, sketch)
+    urls = f" --additional-urls {url}" if url else ""
+
+    sketch_dir = sketch.parent.relative_to(root).as_posix() if sketch else "."
+    target = sketch_dir or "."
+    prep = ""
+    if sketch is not None and sketch.parent.name != sketch.stem:
+        # arduino-cli needs the folder to be named after the .ino file; compile a correctly named copy
+        target = f"/workspace/.pp_sketch/{sketch.stem}"
+        prep = f"rm -rf {target} && mkdir -p {target} && cp -r '{sketch_dir}'/. {target}/ && "
+
+    slow = core != "arduino:avr"
+    setup = None
+    if allow_deps:
+        setup = f"arduino-cli core update-index{urls} && arduino-cli core install {core}{urls}"
+    if allow_deps and slow:
+        # Non-AVR toolchains are large: install every known library the sketch includes up front, so a missing
+        # header doesn't cost another full toolchain download. (AVR sketches keep the install-and-retry behaviour.)
+        includes = set()
+        for f in [p for p in (sketch.parent.glob("*") if sketch else []) if p.suffix in (".ino", ".h", ".cpp")]:
+            includes.update(h.split("/")[-1] for h in INCLUDE_RE.findall(f.read_text(errors="ignore")))
+        local = {p.name for p in root.rglob("*.h")}
+        libs, git_urls = [], []
+        for h in sorted(includes - local):
+            for lib in ARDUINO_LIBRARIES.get(h, []):
+                (git_urls if lib.startswith("https://") else libs).append(lib)
+        if libs:
+            setup += " && arduino-cli lib update-index && arduino-cli lib install " + " ".join(f'"{l}"' for l in dict.fromkeys(libs))
+        for g in dict.fromkeys(git_urls):
+            setup += f" && arduino-cli lib install --git-url {g}"
+    env = dict(ARDUINO_ENV)
+    env["ARDUINO_LIBRARY_ENABLE_UNSAFE_INSTALL"] = "true"  # allows --git-url for libraries not in the index
+    build_flag = ""
+    if slow:
+        # Big toolchains: keep temp files and build output on the workspace volume, not the small /tmp mount
+        env["TMPDIR"] = "/workspace/.pp_tmp"
+        prep = "mkdir -p /workspace/.pp_tmp && " + prep
+        if setup:
+            setup = "mkdir -p /workspace/.pp_tmp && " + setup
+        build_flag = f" --build-path /workspace/.pp_build/{sketch.stem if sketch else 'sketch'}"
+    return Attempt(
+        "arduino-compile",
+        f"Install the {name} core" + (" and the sketch's libraries" if slow else "") + f", then compile {sketch.name if sketch else 'the sketch'} for {name}",
+        image, f"{prep}arduino-cli compile --fqbn {fqbn}{urls}{build_flag} {target}",
+        setup_command=setup, env=env,
+        timeout=max(settings.DOCKER_TIMEOUT_SECONDS, 600 if slow else 240), needs_deps=bool(setup),
+        setup_timeout=900 if slow else None,
+    )
 
 
 def test_attempts(project_type: str, root: Path, detection: Dict) -> List[Attempt]:
@@ -177,6 +259,13 @@ ARDUINO_LIBRARIES = {
     "RF24.h": ["RF24"],
     "LoRa.h": ["LoRa"],
     "U8g2lib.h": ["U8g2"],
+    "BleMouse.h": ["https://github.com/T-vK/ESP32-BLE-Mouse.git"],
+    "BleKeyboard.h": ["https://github.com/T-vK/ESP32-BLE-Keyboard.git"],
+    "MPU6050_light.h": ["MPU6050_light"],
+    "Adafruit_MPU6050.h": ["Adafruit MPU6050", "Adafruit Unified Sensor"],
+    "Adafruit_MLX90393.h": ["Adafruit MLX90393"],
+    "PubSubClient.h": ["PubSubClient"],
+    "ArduinoJson.h": ["ArduinoJson"],
 }
 MISSING_HEADER_RE = re.compile(r"fatal error: ([\w./+-]+\.h(?:pp)?): No such file or directory")
 
@@ -215,6 +304,12 @@ def diagnose(result: ExecutionResult, attempt: Attempt, attempt_no: int, root: P
             "run `make docker-build-runners`). This is an environment problem, not the project's fault.",
         )
 
+    if result.setup_exit_code not in (None, 0) and project_type in ("arduino", "platformio"):
+        return Diagnosis(
+            "env_failure",
+            "The sandbox could not download the board toolchain or libraries for this firmware "
+            f"(`{(attempt.setup_command or '')[:160]}`). This is an environment problem, not the project's fault.",
+        )
     if result.setup_exit_code not in (None, 0):
         network_errors = ("Could not resolve", "Temporary failure in name resolution", "Network is unreachable",
                           "getaddrinfo", "ENOTFOUND", "EAI_AGAIN", "Connection refused")
@@ -234,6 +329,9 @@ def diagnose(result: ExecutionResult, attempt: Attempt, attempt_no: int, root: P
                              timeout=min(300, (attempt.timeout or settings.DOCKER_TIMEOUT_SECONDS) * 2),
                              needs_deps=attempt.needs_deps)
             return Diagnosis("retry", "The run timed out; retrying once with a longer time limit.", longer)
+        if stage == "BUILD" and project_type in ("arduino", "platformio"):
+            return Diagnosis("env_failure", "Downloading the board toolchain and compiling the firmware took longer than "
+                                            "the sandbox time limit. This is an environment limit, not the project's fault.")
         return Diagnosis("project_failure", "The run did not finish within the time limit (it may hang).")
 
     # pytest exit code 5 = no tests collected
@@ -249,11 +347,17 @@ def diagnose(result: ExecutionResult, attempt: Attempt, attempt_no: int, root: P
         libs = ARDUINO_LIBRARIES.get(name)
         already = attempt.setup_command or ""
         if libs and attempt_no < max_attempts and "lib install" not in already and settings.SANDBOX_ALLOW_DEPENDENCY_INSTALL:
-            quoted = " ".join(f'"{lib}"' for lib in libs)
-            setup = (f"{already} && " if already else "") + f"arduino-cli lib update-index && arduino-cli lib install {quoted}"
+            named = [lib for lib in libs if not lib.startswith("https://")]
+            gits = [lib for lib in libs if lib.startswith("https://")]
+            quoted = " ".join(f'"{lib}"' for lib in named) or " ".join(gits)
+            parts = []
+            if named:
+                parts.append(f"arduino-cli lib update-index && arduino-cli lib install {' '.join(chr(34) + l + chr(34) for l in named)}")
+            parts += [f"arduino-cli lib install --git-url {g}" for g in gits]
+            setup = (f"{already} && " if already else "") + " && ".join(parts)
             retry = Attempt(attempt.name, f"{attempt.description}, after installing the library for {name}",
                             attempt.image, attempt.command, setup_command=setup, env=attempt.env,
-                            timeout=attempt.timeout, needs_deps=True)
+                            timeout=attempt.timeout, needs_deps=True, setup_timeout=attempt.setup_timeout)
             return Diagnosis("retry", f"Missing header `{name}`: installing the Arduino library {quoted} and retrying.", retry)
         return Diagnosis(
             "project_failure",
