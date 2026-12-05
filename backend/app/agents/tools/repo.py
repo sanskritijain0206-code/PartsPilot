@@ -314,8 +314,12 @@ class SearchResult:
     files_scanned: int = 0
 
 
-def search_code(root: Path, terms: List[str], max_hits_per_term: int = 5) -> List[SearchResult]:
-    """Case-insensitive search for each term across source files (README and docs excluded)."""
+def search_code(root: Path, terms: List[str], max_hits_per_term: int = 5,
+                fuzzy_words: bool = False) -> List[SearchResult]:
+    """
+    Case-insensitive search for each term across source files (README and docs excluded).
+    With fuzzy_words, plain English words also match inside identifiers ("mouse" in bleMouse / MOUSE_LEFT).
+    """
     results = {t: SearchResult(term=t) for t in terms if t and t.strip()}
     if not results:
         return []
@@ -323,7 +327,10 @@ def search_code(root: Path, terms: List[str], max_hits_per_term: int = 5) -> Lis
     for t in results:
         escaped = re.escape(t.strip())
         # Word-boundary match for identifier-like terms, substring match otherwise
-        if re.fullmatch(r"[\w.]+", t.strip()):
+        plain_word = re.fullmatch(r"[a-z]+", t.strip().lower()) and not re.search(r"[A-Z]", t.strip()[1:])
+        if fuzzy_words and plain_word:
+            patterns[t] = re.compile(escaped, re.I)
+        elif re.fullmatch(r"[\w.]+", t.strip()):
             patterns[t] = re.compile(rf"(?<![\w]){escaped}(?![\w])", re.I)
         else:
             patterns[t] = re.compile(escaped, re.I)

@@ -96,3 +96,20 @@ def test_esp32_classic_ble_missing_retries_with_older_core(tmp_path: Path):
     assert "core install esp32:esp32@2.0.17" in d.next_attempt.setup_command
     again = diagnose(_res(stdout=out), d.next_attempt, 2, tmp_path, "BUILD", "arduino")
     assert again.outcome != "retry" or "2.0.17" not in again.reason
+
+
+def test_plain_word_claims_match_identifiers_and_physical_claims_are_not_reported(tmp_path: Path):
+    from app.agents.tools import claims as C
+    root = _esp32_repo(tmp_path)
+    (root / "Code" / "air_mouse.ino").write_text(
+        "#include <BleMouse.h>\nBleMouse bleMouse;\nvoid calibrateGyro(){}\nint scrollDelay=1;\n"
+        "void loop(){ bleMouse.click(MOUSE_LEFT); bleMouse.click(MOUSE_RIGHT); }\n")
+    def check(text):
+        return C.verify_feature_claim(C.Claim(id="C1", text=text, kind="feature", terms=C.extract_terms(text)), root, None)
+    assert check("Left and right mouse buttons").status != "unsupported"
+    assert check("Gyroscope calibration on startup").status != "unsupported"
+    assert check("Hold buttons for scrolling").status != "unsupported"
+    assert check("Battery powered").status == "unclear"
+    assert check("Compact 3D printable design").status == "unclear"
+    missing = check("Exports data with `export_csv`")
+    assert missing.status == "unsupported" and missing.classification == "VERIFIED"

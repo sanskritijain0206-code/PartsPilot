@@ -305,6 +305,33 @@ Return JSON: {{"status": "supported|unsupported|unclear", "reason": str (one or 
     return None
 
 
+# Claims about the physical build, power or the board itself can't be checked by searching code
+# (the BOM check covers parts and boards), so they are left "unclear" and never reported as problems.
+NON_CODE_CLAIM_RE = re.compile(
+    r"battery|batteries|powered\b|rechargeable|3d[- ]?print|printable|enclosure|\bcase\b|compact|lightweight|"
+    r"portable|low[- ]cost|cheap|\bdesign\b|external receiver|no wi-?fi|super mini|"
+    r"\b(esp32|esp8266|rp2040|stm32|atmega\w*|arduino (uno|nano|mega|leonardo)|raspberry pi( pico)?)\b",
+    re.I,
+)
+_SUFFIXES = ("ations", "ation", "ings", "ing", "ers", "er", "ed", "es", "s")
+
+
+def _stem(word: str) -> str:
+    w = word.lower()
+    for suf in _SUFFIXES:
+        if w.endswith(suf) and len(w) - len(suf) >= 4:
+            return w[: -len(suf)]
+    return w
+
+
+def _search_terms(terms: List[str]) -> List[str]:
+    """Identifiers stay as they are; plain words are stemmed so "calibration" finds calibrateGyro()."""
+    out = []
+    for t in terms:
+        out.append(t if _identifier_like(t) else _stem(t))
+    return list(dict.fromkeys(out))
+
+
 def _identifier_like(term: str) -> bool:
     return bool(re.search(r"[_A-Z0-9.]", term[1:])) or "`" in term
 
@@ -315,7 +342,15 @@ def verify_feature_claim(claim: Claim, root: Path, llm: Optional[LLMClient]) -> 
     checks (alternative terms) instead of guessing.
     """
     terms = claim.terms or extract_terms(claim.text)
-    results = search_code(root, terms)
+    if NON_CODE_CLAIM_RE.search(claim.text) and not re.search(r"`[^`]+`", claim.text):
+        return ClaimCheck(
+            claim=claim, status="unclear", classification="SUGGESTED",
+            reason="Physical, power or board claim: it can't be checked by searching the code (the BOM check covers parts).",
+            evidence="Not searched: not a code-level claim.", severity="LOW", file_path=None, line_number=None, rounds=1,
+        )
+    named = [s.strip("()") for s in re.findall(r"`([^`\s]{2,60})`", claim.text)]
+    terms = _search_terms(terms)
+    results = search_code(root, terms, fuzzy_words=True)
     evidence = _format_hits(results)
     found = [r for r in results if r.hits]
     first_hit = found[0].hits[0] if found else None
@@ -341,7 +376,7 @@ def verify_feature_claim(claim: Claim, root: Path, llm: Optional[LLMClient]) -> 
         if not extra:
             extra = list({w[:5] for w in terms if len(w) > 6})[:4]
         if extra:
-            more = search_code(root, extra)
+            more = search_code(root, extra, fuzzy_words=True)
             evidence += "\nExtra check with alternative terms: " + _format_hits(more)
             results = results + more
             found = [r for r in results if r.hits]
@@ -354,7 +389,14 @@ def verify_feature_claim(claim: Claim, root: Path, llm: Optional[LLMClient]) -> 
             else:
                 status, reason = "unclear", "Some related code exists, but it's unclear whether it implements the claim."
 
-    # Evidence policy: VERIFIED only when the tool evidence alone proves it (zero matches for every term).
+    # A README that names a specific function/file in `code` that exists nowhere is a verified problem,
+    # even if some generic words of the sentence appear in the code.
+    named_missing = [n for n in named if not any(r.hits for r in results if r.term == n)]
+    if named and len(named_missing) == len(named) and judged is None:
+        status = "unsupported"
+        reason = f"The README names {', '.join('`' + n + '`' for n in named)}, but it doesn't exist anywhere in the code."
+        found = []
+    # Evidence policy: VERIFIED only when the tool evidence alone proves it (zero matches for the claim's terms).
     classification = "VERIFIED" if status == "unsupported" and not found else "SUGGESTED"
     return ClaimCheck(
         claim=claim,
