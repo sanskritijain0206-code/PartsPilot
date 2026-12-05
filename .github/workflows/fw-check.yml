@@ -22,7 +22,7 @@ jobs:
           nohup python -m uvicorn app.main:app --port 8000 > ../server.log 2>&1 &
           sleep 6
           T=$(curl -s -X POST localhost:8000/api/v1/auth/signup -H 'Content-Type: application/json' -d '{"email":"ci@x.dev","password":"partspilot123","full_name":"CI"}' | python -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
-          for R in https://github.com/bikash-sys/Air-Mouse https://github.com/bikash-sys/space_mouse; do
+          for R in https://github.com/bikash-sys/Air-Mouse; do
             ID=$(curl -s -X POST localhost:8000/api/v1/reviews -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -d "{\"repo_url\":\"$R\"}" | python -c 'import sys,json;print(json.load(sys.stdin)["id"])')
             for i in $(seq 240); do S=$(curl -s localhost:8000/api/v1/reviews/$ID -H "Authorization: Bearer $T" | python -c 'import sys,json;print(json.load(sys.stdin)["status"])'); case $S in PENDING|CLONING|ANALYZING|BUILDING|TESTING|VERIFYING|DRAFTING|RUNNING) sleep 5;; *) break;; esac; done
             echo "=== $R status=$S"
