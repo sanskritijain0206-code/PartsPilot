@@ -14,7 +14,12 @@ jobs:
       - uses: actions/setup-python@v6
         with: {python-version: "3.12"}
       - run: docker build -q -t partspilot-runner-embedded:latest sandboxes/embedded-runner
+      - run: |
+          docker build -q -t partspilot-runner-python:latest sandboxes/python-runner
+          docker build -q -t partspilot-runner-node:latest sandboxes/node-runner
       - run: pip install -q -r backend/requirements.txt
+      - name: Evaluation (12 labelled repos)
+        run: python evaluation/run_evaluation.py --mock && sed -n 1,40p evaluation/results/latest.md
       - name: Review Air-Mouse and space_mouse
         working-directory: backend
         run: |
