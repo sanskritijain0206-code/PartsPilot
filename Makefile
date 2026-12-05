@@ -1,4 +1,4 @@
-.PHONY: evaluate check-gemini check-github n8n n8n-setup n8n-restart n8n-stop n8n-logs
+.PHONY: evaluate check-gemini check-github n8n n8n-setup n8n-connect n8n-restart n8n-stop n8n-logs
 .PHONY: help setup install install-backend install-frontend docker-build-runners migrate dev run-backend run-frontend build-frontend start test test-security test-e2e docker-clean-sandboxes clean
 
 VENV    = backend/.venv
@@ -19,6 +19,7 @@ help:
 	@echo "  make check-github REPO=o/r  Check that your GitHub token can open issues (posts nothing)"
 	@echo "  make n8n                    Start n8n (intake form + email notifications) at http://localhost:5678"
 	@echo "  make n8n-setup              Import and publish the PartsPilot workflows into n8n"
+	@echo "  make n8n-connect            Create the n8n API key, fill in .env and set up n8n (PartsPilot must be running)"
 	@echo "  make n8n-stop / n8n-logs    Stop n8n / show its logs"
 	@echo "  make migrate                Apply database migrations"
 	@echo "  make docker-clean-sandboxes Remove leftover sandbox containers/volumes"
@@ -95,6 +96,9 @@ n8n-setup:
 	@echo "Done. Student form: http://localhost:5678/form/partspilot-submit"
 
 # Recreate the container so it picks up changes in .env
+n8n-connect:
+	bash scripts/connect_n8n.sh
+
 n8n-restart:
 	$(N8N_COMPOSE) up -d --force-recreate
 
