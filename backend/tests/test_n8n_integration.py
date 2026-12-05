@@ -140,3 +140,33 @@ async def test_post_event_sends_token_and_reports_errors(monkeypatch):
     sent["code"] = 404
     ok_, msg = await notify.post_event({"event": "test"})
     assert not ok_ and "workflow imported and active" in msg
+
+
+@pytest.mark.asyncio
+async def test_approval_emails_student_with_approved_findings(client: AsyncClient, monkeypatch, captured):
+    monkeypatch.setattr(settings, "AGENT_ENABLED", True)
+    use_fake_sandbox(monkeypatch, FakeSandbox([ok(), ok("2 passed")]))
+    created = await client.post("/api/v1/reviews", json={
+        "repo_url": "sample://readme_claims_project", "submitter_name": "Asha",
+        "submitter_email": "asha@student.example"})
+    review_id = created.json()["id"]
+    await wait_for_review(review_id)
+
+    detail = (await client.get(f"/api/v1/reviews/{review_id}")).json()
+    findings = detail["findings"]
+    assert findings
+    await client.patch(f"/api/v1/findings/{findings[0]['id']}", json={"reviewer_status": "APPROVED"})
+    for f in findings[1:]:
+        await client.patch(f"/api/v1/findings/{f['id']}", json={"reviewer_status": "REJECTED"})
+
+    captured.clear()
+    res = await client.post(f"/api/v1/reviews/{review_id}/decision",
+                            json={"action": "APPROVE", "notes": "Fix the README please."})
+    assert res.status_code == 200, res.text
+
+    approved = [e for e in captured if e["event"] == "review.approved"]
+    assert len(approved) == 1
+    event = approved[0]
+    assert event["review"]["submitter_email"] == "asha@student.example"
+    assert [f["title"] for f in event["approved_findings"]] == [findings[0]["title"]]
+    assert event["reviewer_notes"] == "Fix the README please."

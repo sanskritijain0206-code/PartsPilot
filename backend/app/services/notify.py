@@ -21,11 +21,12 @@ from app.db.models import AgentEvent, Review, User
 
 logger = logging.getLogger("partspilot.notify")
 
-EVENTS = {"review.completed", "review.failed", "review.published", "test"}
+EVENTS = {"review.completed", "review.failed", "review.approved", "review.published", "test"}
 
 
 def build_payload(event: str, review: Optional[Review], reviewer: Optional[User],
-                  issues: Optional[List[Dict[str, str]]] = None) -> Dict[str, Any]:
+                  issues: Optional[List[Dict[str, str]]] = None,
+                  extra: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     payload: Dict[str, Any] = {
         "event": event,
         "sent_at": datetime.now(timezone.utc).isoformat(),
@@ -52,8 +53,20 @@ def build_payload(event: str, review: Optional[Review], reviewer: Optional[User]
             "submitter_email": review.submitter_email,
             "source": review.source,
         }
+        if event == "review.approved":
+            # What the student needs to fix: only the findings the reviewer approved or edited
+            order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3, "INFO": 4}
+            approved = [f for f in findings if f.reviewer_status in ("APPROVED", "MODIFIED")]
+            approved.sort(key=lambda f: order.get((f.severity or "").upper(), 9))
+            payload["approved_findings"] = [
+                {"title": f.title, "severity": f.severity, "category": f.category,
+                 "description": (f.description or "")[:400]}
+                for f in approved
+            ]
     if issues is not None:
         payload["issues"] = issues
+    if extra:
+        payload.update(extra)
     return payload
 
 
@@ -80,7 +93,8 @@ async def post_event(payload: Dict[str, Any]) -> Tuple[bool, str]:
 
 
 async def notify_review(session_factory: Callable, review_id: str, event: str,
-                        issues: Optional[List[Dict[str, str]]] = None) -> Tuple[bool, str]:
+                        issues: Optional[List[Dict[str, str]]] = None,
+                        extra: Optional[Dict[str, Any]] = None) -> Tuple[bool, str]:
     """Loads the review, sends the event and records the outcome on the review's timeline."""
     if not settings.n8n_enabled:
         return False, "Notifications are off."
@@ -91,7 +105,7 @@ async def notify_review(session_factory: Callable, review_id: str, event: str,
         if review is None:
             return False, "Review not found."
         reviewer = await db.get(User, review.owner_id) if review.owner_id else None
-        payload = build_payload(event, review, reviewer, issues)
+        payload = build_payload(event, review, reviewer, issues, extra)
 
     ok, message = await post_event(payload)
     if not ok:

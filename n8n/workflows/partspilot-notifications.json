@@ -154,6 +154,29 @@
               },
               "renameOutput": true,
               "outputKey": "test"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "fe53e058-3c31-456b-bd24-b21a886aeffb",
+                    "leftValue": "={{ $json.body.event }}",
+                    "rightValue": "review.approved",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "approved"
             }
           ]
         },
@@ -263,6 +286,32 @@
           "appendAttribution": false
         }
       }
+    },
+    {
+      "id": "3f745733-f07e-4eee-b16e-4ee608ba2bf2",
+      "name": "Email student: review approved",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        720,
+        640
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "PPgmailSmtp00001",
+          "name": "Gmail (PartsPilot)"
+        }
+      },
+      "parameters": {
+        "fromEmail": "={{ $env.GMAIL_ADDRESS }}",
+        "toEmail": "={{ $json.body.review.submitter_email || $json.body.reviewer.email }}",
+        "subject": "=Your project review result: {{ ($json.body.review.verdict || '').replace('_', ' ') }}",
+        "emailFormat": "html",
+        "html": "=<div style=\"font-family:Arial,sans-serif;color:#0a1530\"><p>Hi {{ $json.body.review.submitter_name || 'there' }},</p><p>Your project <b>{{ $json.body.review.repo_url }}</b> has been reviewed and approved by your reviewer.</p><p>Verdict: <b>{{ ($json.body.review.verdict || 'n/a').replace('_', ' ') }}</b><br>{{ $json.body.review.verdict_summary || '' }}</p>{{ ($json.body.approved_findings || []).length ? '<p>Please look at these points:</p><ol>' + $json.body.approved_findings.map(f => '<li><b>' + f.title + '</b> (' + (f.severity || '').toLowerCase() + ')<br><span style=\"color:#374151\">' + (f.description || '') + '</span></li>').join('') + '</ol>' : '<p>No problems were found. Well done!</p>' }}{{ $json.body.reviewer_notes ? '<p><b>Note from your reviewer:</b> ' + $json.body.reviewer_notes + '</p>' : '' }}<p style=\"color:#6b7280;font-size:12px\">Drafted with AI assistance by PartsPilot and approved by your reviewer, {{ $json.body.reviewer.name }}.</p></div>",
+        "options": {
+          "appendAttribution": false
+        }
+      }
     }
   ],
   "connections": {
@@ -315,6 +364,13 @@
         [
           {
             "node": "Email reviewer: test",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email student: review approved",
             "type": "main",
             "index": 0
           }

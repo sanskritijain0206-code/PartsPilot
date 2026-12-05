@@ -217,6 +217,10 @@ async def submit_reviewer_decision(
         review.justification_report = f"{existing_report}\n\n### Reviewer Notes\n{payload.notes.strip()}".strip()
 
     await db.commit()
+    if decision == "APPROVE":
+        # Tell the student the result right away (n8n email); GitHub issues follow only if the reviewer publishes
+        await notify_review(session_factory(), review.id, "review.approved",
+                            extra={"reviewer_notes": (payload.notes or "").strip()})
     return await get_owned_review(db, review_id, user)
 
 
