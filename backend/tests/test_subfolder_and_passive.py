@@ -86,3 +86,13 @@ def test_firmware_toolchain_problems_are_not_blamed_on_the_project(tmp_path: Pat
     assert setup_fail.outcome == "env_failure"
     timed_out = diagnose(_res(timed_out=True, exit_code=-1), att, 1, tmp_path, "BUILD", "arduino")
     assert timed_out.outcome == "env_failure"
+
+
+def test_esp32_classic_ble_missing_retries_with_older_core(tmp_path: Path):
+    a = build_attempts("arduino", _esp32_repo(tmp_path), {"recommended_image": "img"})[0]
+    out = "BleConnectionStatus.h:6:10: fatal error: BLEServer.h: No such file or directory"
+    d = diagnose(_res(stdout=out), a, 1, tmp_path, "BUILD", "arduino")
+    assert d.outcome == "retry"
+    assert "core install esp32:esp32@2.0.17" in d.next_attempt.setup_command
+    again = diagnose(_res(stdout=out), d.next_attempt, 2, tmp_path, "BUILD", "arduino")
+    assert again.outcome != "retry" or "2.0.17" not in again.reason
