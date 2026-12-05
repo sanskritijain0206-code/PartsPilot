@@ -134,6 +134,8 @@ ARDUINO_BOARDS = [
     (r"arduino\s*nano\b(?!\s*every)", "Arduino Nano", "arduino:avr:nano", "arduino:avr", None),
 ]
 DEFAULT_BOARD = ("Arduino Uno", "arduino:avr:uno", "arduino:avr", None)
+ESP32_CLASSIC_CORE = "2.0.17"
+ESP32_CLASSIC_BLE_HEADERS = {"BLEServer.h", "BLEDevice.h", "BLEUtils.h", "BLE2902.h", "BLEHIDDevice.h", "BLECharacteristic.h"}
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', re.M)
 
 
@@ -342,6 +344,17 @@ def diagnose(result: ExecutionResult, attempt: Attempt, attempt_no: int, root: P
         return Diagnosis("no_tests", "No tests were collected.")
 
     header = MISSING_HEADER_RE.search(output)
+    setup_cmd = attempt.setup_command or ""
+    if (header and project_type == "arduino" and header.group(1).split("/")[-1] in ESP32_CLASSIC_BLE_HEADERS
+            and "core install esp32:esp32 " in setup_cmd + " " and "esp32:esp32@" not in setup_cmd
+            and attempt_no < max_attempts):
+        # Newer ESP32 cores dropped the classic BLE library that older sketches/libraries (e.g. BleMouse) use
+        pinned = setup_cmd.replace("core install esp32:esp32", f"core install esp32:esp32@{ESP32_CLASSIC_CORE}", 1)
+        retry = Attempt(attempt.name, f"{attempt.description}, with the ESP32 core {ESP32_CLASSIC_CORE} (classic BLE API)",
+                        attempt.image, attempt.command, setup_command=pinned, env=attempt.env, timeout=attempt.timeout,
+                        needs_deps=True, setup_timeout=attempt.setup_timeout)
+        return Diagnosis("retry", f"`{header.group(1)}` is part of the classic ESP32 BLE library, which the newest ESP32 "
+                                  f"core no longer ships; retrying with ESP32 core {ESP32_CLASSIC_CORE}.", retry)
     if header and project_type == "arduino":
         name = header.group(1).split("/")[-1]
         libs = ARDUINO_LIBRARIES.get(name)
